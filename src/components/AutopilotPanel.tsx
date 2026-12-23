@@ -208,8 +208,9 @@ export default function AutopilotPanel({ onNotify }: Props) {
             </div>
 
             <div className="guard-row">
+              <span className="guard-pill ok">USA · UK · Canada Tier-1 Peak Window</span>
               <span className="guard-pill ok">Copyright Guard ON · {blockedCount} blocked</span>
-              <span className="guard-pill ok">100% Single-Theme Match · 10–14s / clip</span>
+              <span className="guard-pill ok">100% Single-Theme · 10–14s / clip</span>
               <span className="guard-pill">{usedCount} clips remembered</span>
             </div>
 
@@ -248,9 +249,9 @@ export default function AutopilotPanel({ onNotify }: Props) {
                     });
                   }}
                 >
-                  <option value="09:00-22:30">09:00 – 22:30</option>
-                  <option value="08:00-23:00">08:00 – 23:00</option>
-                  <option value="11:00-23:30">11:00 – 23:30</option>
+                  <option value="16:00-02:30">16:00 – 02:30 (USA / UK / Canada Prime)</option>
+                  <option value="09:00-22:30">09:00 – 22:30 (Local Daytime)</option>
+                  <option value="08:00-23:00">08:00 – 23:00 (All Day)</option>
                 </select>
               </label>
 

@@ -191,6 +191,133 @@ const THEMED_NICHES = [
       "#1 is peak skateboard comedy — wait for it 😂",
     ],
   },
+  // Reference-inspired high-CTR USA/UK/Canada ranking niches (from @TrashTierLoL, @MrPurifiedWater, @ItsRankVault, @ZeekerShorts, @RankGodsss)
+  {
+    topic: "Best Waterslide Moments",
+    title: "Ranking Best Waterslide Moments",
+    kind: "funny",
+    mustMatch: ["waterslide", "water slide", "waterpark", "water park", "slide"],
+    queries: [
+      "ytsearch35:funny waterslide fail moments shorts",
+      "ytsearch30:water park slide funny moments",
+      "ytsearch25:best waterslide fails viral",
+    ],
+    subtitles: [
+      "Watch the takeoff speed on this waterslide — unreal 😂",
+      "He forgot how gravity works on a water slide 💀",
+      "Wait till he reaches the bottom of the slide 😂",
+      "Nobody expected that waterslide twist!",
+      "#1 is the funniest waterslide moment on the internet 😂",
+    ],
+  },
+  {
+    topic: "Funniest Robot Fails",
+    title: "Ranking Funniest Robot Fails Ever!",
+    kind: "funny",
+    mustMatch: ["robot", "robots", "humanoid", "boston dynamics", "ai robot", "android"],
+    queries: [
+      "ytsearch35:funny robot fails shorts",
+      "ytsearch30:hilarious robot falling fail moments",
+      "ytsearch25:robot fails funny viral",
+    ],
+    subtitles: [
+      "They said robots are taking over… then this happened 😂",
+      "Bro tripped over literally nothing — peak AI 💀",
+      "Wait for the robot's dramatic slow-motion fall 😂",
+      "Engineering team definitely pretended they didn't see that!",
+      "#1 proves we are completely safe from robots for now 😂",
+    ],
+  },
+  {
+    topic: "Funniest Golf Fails",
+    title: "Ranking Top Funniest Golf Fail Moments",
+    kind: "funny",
+    mustMatch: ["golf", "golfer", "golfing", "tee", "golf cart", "swing", "club"],
+    queries: [
+      "ytsearch35:funny golf fails shorts",
+      "ytsearch30:hilarious golf swing fail moments",
+      "ytsearch25:funny golf cart fails viral",
+    ],
+    subtitles: [
+      "The golf club went farther than the actual ball 😂",
+      "Watch that swing go completely sideways 💀",
+      "Wait for the funniest bounce on the golf course 😂",
+      "Pro tip: always check behind you before swinging!",
+      "#1 is the funniest golf fail ever caught on camera 😂",
+    ],
+  },
+  {
+    topic: "Best Dad Strength Moments",
+    title: "Ranking Best Dad Strength Moments",
+    kind: "funny",
+    mustMatch: ["dad", "father", "dad strength", "dad reflexes", "dads"],
+    queries: [
+      "ytsearch35:dad strength funny moments shorts",
+      "ytsearch30:dad reflexes unbelievable moments",
+      "ytsearch25:best dad strength viral shorts",
+    ],
+    subtitles: [
+      "Peak dad strength unlocked without even spilling his drink 😂",
+      "Watch those lightning-fast dad reflexes kick in ⚡",
+      "Wait till you see how effortlessly he pulls this off 😂",
+      "Never challenge dad strength — undefeated!",
+      "#1 is legendary dad strength — drop a 10/10 below 👇",
+    ],
+  },
+  {
+    topic: "Funniest Snowball Fights",
+    title: "Ranking Best Snowball Fight Moments",
+    kind: "funny",
+    mustMatch: ["snowball", "snow", "winter", "sled", "sledding", "ice"],
+    queries: [
+      "ytsearch35:funny snowball fight fails shorts",
+      "ytsearch30:hilarious snow fail moments viral",
+      "ytsearch25:best snowball fight funny",
+    ],
+    subtitles: [
+      "That snowball had sniper accuracy — zero escape 😂",
+      "Wait for the snowy karma right at the end 💀",
+      "Winter really humbles everyone in 3 seconds 😂",
+      "Watch the sneaky snowball ambush!",
+      "#1 is the funniest snowball moment ever filmed 😂",
+    ],
+  },
+  {
+    topic: "Funniest Airplane Moments",
+    title: "Ranking Funniest Airplane Moments",
+    kind: "funny",
+    mustMatch: ["airplane", "plane", "flight", "airport", "flight attendant", "pilot", "airline"],
+    queries: [
+      "ytsearch35:funny airplane moments shorts",
+      "ytsearch30:hilarious flight attendant passenger moments",
+      "ytsearch25:funny airport plane moments viral",
+    ],
+    subtitles: [
+      "The entire cabin lost it when this happened 😂",
+      "Wait for the flight attendant's iconic comeback 💀",
+      "Only on a flight does comedy timing hit like this 😂",
+      "Imagine sitting next to this on a 5-hour flight!",
+      "#1 is the funniest airplane moment ever recorded 😂",
+    ],
+  },
+  {
+    topic: "People With Worst Luck Ever",
+    title: "Ranking Funniest People With The Worst Luck",
+    kind: "funny",
+    mustMatch: ["luck", "unlucky", "bad day", "worst day", "instant regret", "fail", "fails"],
+    queries: [
+      "ytsearch35:worst luck ever funny fails shorts",
+      "ytsearch30:unlucky people funny moments viral",
+      "ytsearch25:people having a bad day funny fails",
+    ],
+    subtitles: [
+      "If Monday morning was a person, it's definitely this 😂",
+      "You literally cannot make this bad luck up 💀",
+      "Wait for the second disaster right after the first 😂",
+      "Bro should have just stayed in bed today!",
+      "#1 officially has the worst luck on planet Earth 😂",
+    ],
+  },
 ];
 
 // Copyright Guard heuristics: block commercial music, media studios, broadcast networks,
@@ -471,11 +598,11 @@ export function makeSocialMetadata(title, topic, captions, watermark = "@Vividly
   const userTags = normalizeHashtags(customHashtags);
   const baseTags = isAsmr
     ? ["#asmr", "#satisfying", "#relaxing", "#ranking", `#${topicTag}`]
-    : ["#viral", "#funny", "#fails", "#ranking", `#${topicTag}`];
-  const ytTags = Array.from(new Set(["#Shorts", ...userTags, ...baseTags])).slice(0, 7);
+    : ["#funny", "#ranking", "#funnymoments", "#trynottolaugh", "#shortsfeed", "#funnyvideo", `#${topicTag}`];
+  const ytTags = Array.from(new Set(["#shorts", ...userTags, ...baseTags])).slice(0, 8);
   const ttTags = Array.from(
-    new Set([...userTags, "#fyp", ...baseTags].filter((t) => !/^#shorts?$/i.test(t))),
-  ).slice(0, 7);
+    new Set([...userTags, "#fyp", "#funny", "#ranking", "#funnymoments", "#trynottolaugh", "#comedy", `#${topicTag}`].filter((t) => !/^#shorts?$/i.test(t))),
+  ).slice(0, 8);
 
   const listLines = captions
     .filter(Boolean)

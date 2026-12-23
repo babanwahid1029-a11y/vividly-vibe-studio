@@ -103,27 +103,31 @@ function parseMinutes(hhmm, fallback) {
 }
 
 function formatMinutes(total) {
-  const clamped = Math.max(0, Math.min(23 * 60 + 59, Math.round(total)));
-  const h = Math.floor(clamped / 60);
-  const m = clamped % 60;
+  const wrapped = ((Math.round(total) % 1440) + 1440) % 1440;
+  const h = Math.floor(wrapped / 60);
+  const m = wrapped % 60;
   return `${String(h).padStart(2, "0")}:${String(m).padStart(2, "0")}`;
 }
 
-/** Builds 3 to 6 evenly spaced daily publish slots with subtle natural variation. */
-function generateDailySlots(minPerDay, maxPerDay, windowStart = "09:00", windowEnd = "22:30") {
+/**
+ * Builds 3 to 6 evenly spaced daily publish slots.
+ * Supports overnight windows (e.g. 16:00 -> 02:30 local UTC+3 = USA, UK & Canada prime time!).
+ */
+function generateDailySlots(minPerDay, maxPerDay, windowStart = "16:00", windowEnd = "02:30") {
   const lo = Math.max(1, Math.min(6, Number(minPerDay) || 3));
   const hi = Math.max(lo, Math.min(8, Number(maxPerDay) || 6));
   const count = lo + Math.floor(Math.random() * (hi - lo + 1));
-  const startMin = parseMinutes(windowStart, 9 * 60);
-  const endMin = Math.max(startMin + 120, parseMinutes(windowEnd, 22 * 60 + 30));
-  const span = endMin - startMin;
+  const startMin = parseMinutes(windowStart, 16 * 60);
+  let endMin = parseMinutes(windowEnd, 2 * 60 + 30);
+  if (endMin <= startMin) endMin += 1440; // overnight window wrapping past midnight
+  const span = Math.max(120, endMin - startMin);
   const slots = [];
   for (let i = 0; i < count; i++) {
     const base = count === 1 ? startMin + span / 2 : startMin + (span * i) / (count - 1);
     const jitter = count > 1 ? Math.floor((Math.random() - 0.5) * 20) : 0;
     slots.push(formatMinutes(base + jitter));
   }
-  return Array.from(new Set(slots)).sort();
+  return Array.from(new Set(slots));
 }
 
 function ensureTodayScheduleSlots(cfg) {

@@ -254,6 +254,29 @@ async function publishToYouTubeStudio(page, { videoPath, title, description, vis
     await sleep(500);
   }
 
+  // Tier-1 USA/UK/Canada signal: set Video Language -> English (United States) under "Show more" if visible.
+  try {
+    const expanded = await clickByText(page, ["ytcp-button#toggle-button", "button"], ["^Show more$"]);
+    if (expanded) {
+      await sleep(900);
+      const langOpened = await clickByText(
+        page,
+        ["ytcp-form-language-input ytcp-dropdown-trigger", "ytcp-dropdown-trigger", "button"],
+        ["Video language", "Select", "Not applicable"],
+      );
+      if (langOpened) {
+        await sleep(700);
+        await clickByText(page, ["tp-yt-paper-item", "yt-formatted-string"], [
+          "^English \\(United States\\)$",
+          "^English$",
+        ]);
+        await sleep(500);
+      }
+    }
+  } catch {
+    /* non-blocking metadata enhancement */
+  }
+
   for (let step = 0; step < 3; step++) {
     const nextBtn = await page.$("#next-button");
     if (!nextBtn) break;
