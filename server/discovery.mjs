@@ -681,9 +681,10 @@ async function searchThemeCandidates(theme, avoidSet, minClipSeconds, onLog) {
 
         seen.add(id);
         const views = Number(item.view_count || 0);
-        // Strongly prefer natural 10s–35s single-story clips!
-        const durBonus = duration >= minClipSeconds && duration <= 35 ? 3.0 : duration <= 65 ? 1.8 : 1.0;
-        const score = Math.log10(Math.max(100, views)) * durBonus + Math.random() * 1.2;
+        // Strongly favour proven viral clips (50K+ / 500K+ / 1M+ views) with crisp 10s-45s runtime.
+        const viewScore = views >= 1_000_000 ? 12 : views >= 250_000 ? 10 : views >= 50_000 ? 8 : Math.log10(Math.max(100, views));
+        const durBonus = duration >= minClipSeconds && duration <= 35 ? 2.4 : duration <= 65 ? 1.5 : 0.8;
+        const score = viewScore * durBonus + Math.log10(Math.max(10, views)) * 0.5;
         candidates.push({
           id,
           url,
@@ -828,6 +829,9 @@ async function downloadSingleClip(candidate, batchDir, index, totalCount, minCli
     rawTitle: candidate.title,
     text: caption,
     subtitle,
+    views: Number(candidate.views || 0),
+    likes: Number(candidate.likes || 0),
+    viralScore: Number(candidate.viralScore || candidate.score || 0),
     filePath: info.path,
     fileName: ext === ".mp4" ? fileName : fileName.replace(/\.mp4$/, ext),
     duration: info.duration || candidate.duration || minClipSeconds,
@@ -935,10 +939,21 @@ export async function discoverAndPrepareClips({
         }
         if (check.info?.title) cand.title = check.info.title;
         if (check.info?.duration) cand.duration = Number(check.info.duration);
+        const realViews = Number(check.info?.view_count || cand.views || 0);
+        const realLikes = Number(check.info?.like_count || 0);
+        const realComments = Number(check.info?.comment_count || 0);
+        const likeRatio = realViews > 0 ? realLikes / realViews : 0;
+        // Skip very low-performing clips (< 5,000 views) when higher-performing candidates exist
+        if (realViews > 0 && realViews < 5000 && attemptIdx < maxAttempts - safeCount) {
+          continue;
+        }
+        cand.views = realViews;
+        cand.likes = realLikes;
+        cand.viralScore = Math.log10(Math.max(100, realViews)) * 3 + likeRatio * 60 + Math.log10(Math.max(10, realComments));
       }
 
       onProgress?.({
-        stage: `Downloading clip ${themeClips.length + 1} of ${safeCount} (${theme.topic}, ${Math.round(cand.duration || safeMin)}s)…`,
+        stage: `Downloading top-viewed clip ${themeClips.length + 1} of ${safeCount} (${theme.topic}, ${Math.round(cand.duration || safeMin)}s)…`,
         progress: 0.22 + (themeClips.length / safeCount) * 0.72,
       });
       const downloaded = await downloadSingleClip(
@@ -954,7 +969,21 @@ export async function discoverAndPrepareClips({
     }
 
     if (themeClips.length >= Math.min(safeCount, 4)) {
-      clips = themeClips;
+      // Retention-maximising climax order:
+      // Put the #2 strongest clip FIRST (instant anti-swipe hook!),
+      // build upward in the middle, and save the #1 highest-view viral clip for the FINALE!
+      const byViral = themeClips.slice().sort((a, b) => (b.viralScore || 0) - (a.viralScore || 0));
+      if (byViral.length >= 3) {
+        const finale = byViral[0];
+        const opener = byViral[1];
+        const middle = byViral.slice(2).reverse();
+        clips = [opener, ...middle, finale].map((c, idx, arr) => ({
+          ...c,
+          subtitle: makeThemeSubtitle(c.text, idx, arr.length, theme),
+        }));
+      } else {
+        clips = byViral.reverse();
+      }
       break;
     }
   }

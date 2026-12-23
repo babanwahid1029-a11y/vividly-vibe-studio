@@ -261,7 +261,10 @@ async function executeFullAutopilotJob(job, payload = {}) {
       },
     });
 
-    const ordered = (payload.shuffleOrder ?? config.shuffleOrder)
+    // Preserve the climax-ordered clip sequence (2nd strongest hook opener -> #1 most-viewed finale)
+    // when countdownReveal is enabled, instead of randomising away the viral climax!
+    const useClimaxOrder = payload.countdownReveal ?? config.countdownReveal ?? true;
+    const ordered = !useClimaxOrder && (payload.shuffleOrder ?? config.shuffleOrder)
       ? shuffledCopy(discovered.clips)
       : discovered.clips;
     const social = makeSocialMetadata(
