@@ -247,6 +247,17 @@ body { margin: 0; background: transparent; }
             });
           }
 
+          // Golden retention progress bar along the bottom edge of the header bar (climbs toward #1)
+          const progRatio = Math.min(1, Math.max(0.15, (activeIndex + 1) / Math.max(1, items.length)));
+          ctx.fillStyle = "rgba(255, 255, 255, 0.14)";
+          ctx.fillRect(0, HEADER_H - 8, W, 8);
+          const barGrad = ctx.createLinearGradient(0, HEADER_H - 8, Math.round(W * progRatio), HEADER_H - 8);
+          barGrad.addColorStop(0, "#FF4B3E");
+          barGrad.addColorStop(0.55, "#FFD23F");
+          barGrad.addColorStop(1, "#32E632");
+          ctx.fillStyle = barGrad;
+          ctx.fillRect(0, HEADER_H - 8, Math.round(W * progRatio), 8);
+
           const count = Math.max(1, items.length);
           const useCountdown = Boolean(countdownReveal) && count >= 2;
           const isFirstClip = activeIndex === 0;
@@ -513,8 +524,15 @@ export async function renderRankingVideoOnServer({
           : `[0:v]trim=0:${outDuration.toFixed(3)},setpts=PTS-STARTPTS${polish},scale=${rect.w}:${rect.h},crop=${W}:${areaH}:${-rect.x}:${HEADER_H - rect.y},pad=${W}:${H}:0:${HEADER_H}:black,setsar=1[base]`;
 
       const d = outDuration.toFixed(3);
+      // Synthesize a subtle, zero-copyright rank-reveal chime at 0.0s so every new rank grabs attention
+      // (skip chime for ASMR videos or when comedyMode is off so relaxing audio stays pure!).
+      const chime = comedyMode
+        ? `sine=frequency=988:sample_rate=44100:duration=0.09,volume=0.14,afade=t=out:st=0.04:d=0.05,aformat=sample_fmts=fltp:channel_layouts=stereo[ding];`
+        : "";
       const audioFilter = probe.hasAudio
-        ? `[0:a:0]atrim=0:${d},asetpts=PTS-STARTPTS,aresample=44100,aformat=sample_fmts=fltp:channel_layouts=stereo,apad=whole_dur=${d},atrim=0:${d}[a]`
+        ? comedyMode
+          ? `${chime}[0:a:0]atrim=0:${d},asetpts=PTS-STARTPTS,aresample=44100,aformat=sample_fmts=fltp:channel_layouts=stereo,apad=whole_dur=${d},atrim=0:${d}[main_a];[main_a][ding]amix=inputs=2:duration=first:dropout_transition=0:normalize=0[a]`
+          : `[0:a:0]atrim=0:${d},asetpts=PTS-STARTPTS,aresample=44100,aformat=sample_fmts=fltp:channel_layouts=stereo,apad=whole_dur=${d},atrim=0:${d}[a]`
         : `anullsrc=r=44100:cl=stereo,atrim=0:${d}[a]`;
 
       const filter = `${videoFilter};[base][1:v]overlay=0:0:format=auto,fps=30,format=yuv420p[v];${audioFilter}`;

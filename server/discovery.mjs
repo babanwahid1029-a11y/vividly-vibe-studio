@@ -13,13 +13,13 @@ import { isSupportedUrl, resolveYtDlp } from "./fetchVideoPlugin.mjs";
 const THEMED_NICHES = [
   {
     topic: "Funny Dodgeball Fails",
-    title: "Ranking Funny Dodgeball Fails",
+    title: "Ranking Best Dodgeball Fails",
     kind: "funny",
     mustMatch: ["dodgeball", "dodge ball"],
     queries: [
       "ytsearch35:funny dodgeball fails shorts",
-      "ytsearch30:dodgeball fail funny moments",
-      "ytsearch25:dodgeball headshot fail",
+      "ytsearch30:best dodgeball fail moments",
+      "ytsearch25:dodgeball headshot funny shorts",
     ],
     subtitles: [
       "Watch the bounce on this dodgeball throw — zero chance 😂",
@@ -27,6 +27,96 @@ const THEMED_NICHES = [
       "Wait till the ball comes straight back at him 😂",
       "Instant karma on the dodgeball court — wait for it!",
       "Save #1 for last… greatest dodgeball fail ever caught 😂",
+    ],
+  },
+  {
+    topic: "Best Ankle Breaker Moments",
+    title: "Ranking Best Ankle Breaker Moments",
+    kind: "funny",
+    mustMatch: ["ankle breaker", "ankles", "crossover", "crossed", "dribbled", "basketball", "soccer", "football"],
+    queries: [
+      "ytsearch35:best ankle breaker moments shorts",
+      "ytsearch30:funny basketball ankle breaker fails",
+      "ytsearch25:soccer football ankle breaker moments shorts",
+    ],
+    subtitles: [
+      "Somebody check on his ankles after that crossover 💀",
+      "Bro got sent straight to the floor — zero recovery 😂",
+      "Wait for the crowd reaction after this move 🔥",
+      "That defender is still looking for the ball 😂",
+      "#1 is the nastiest ankle breaker ever filmed 🔥",
+    ],
+  },
+  {
+    topic: "Funniest Mascot Moments",
+    title: "Ranking Funniest Mascot Moments",
+    kind: "funny",
+    mustMatch: ["mascot", "mascots"],
+    queries: [
+      "ytsearch35:funny mascot moments shorts",
+      "ytsearch30:hilarious mascot fails sports",
+      "ytsearch25:funniest mascot pranks moments",
+    ],
+    subtitles: [
+      "Mascots really have zero chill — watch what he does 😂",
+      "Bro forgot he's wearing a 40-pound mascot suit 💀",
+      "Wait for the crowd to completely lose it 😂",
+      "Best job in sports — peak mascot comedy!",
+      "#1 is the funniest mascot moment of all time 😂",
+    ],
+  },
+  {
+    topic: "Best Guys Being Dudes Moments",
+    title: "Ranking Best Guys Being Dudes Moments",
+    kind: "funny",
+    mustMatch: ["guys being dudes", "dudes", "boys", "bros", "men", "homies"],
+    queries: [
+      "ytsearch35:guys being dudes funny moments shorts",
+      "ytsearch30:best guys being dudes viral",
+      "ytsearch25:just guys being dudes funny shorts",
+    ],
+    subtitles: [
+      "100% pure guys being dudes energy right here 😂",
+      "Not a single plan, just vibes and instant chaos 💀",
+      "Watch all the boys immediately join in 😂",
+      "Men really stay 12 years old forever!",
+      "#1 is legendary guys being dudes energy 😂",
+    ],
+  },
+  {
+    topic: "Funny Parkour Fails",
+    title: "Ranking Funniest Parkour Fails",
+    kind: "funny",
+    mustMatch: ["parkour", "freerunning", "backflip", "flip", "jump", "roof"],
+    queries: [
+      "ytsearch35:funny parkour fails shorts",
+      "ytsearch30:hilarious parkour jump fail moments",
+      "ytsearch25:funny backflip parkour fails",
+    ],
+    subtitles: [
+      "Bro thought he was Spider-Man for 2 seconds 😂",
+      "Gravity always stays undefeated in parkour 💀",
+      "Wait for that unexpected landing 😂",
+      "10/10 confidence, 0/10 physics!",
+      "#1 is the funniest parkour fail ever caught 😂",
+    ],
+  },
+  {
+    topic: "Funny Roblox Moments",
+    title: "Ranking Funniest Roblox Moments",
+    kind: "funny",
+    mustMatch: ["roblox"],
+    queries: [
+      "ytsearch35:funny roblox moments shorts",
+      "ytsearch30:funniest roblox fails memes shorts",
+      "ytsearch25:roblox funny moments viral",
+    ],
+    subtitles: [
+      "Roblox physics really broke on this one 😂",
+      "Wait for the most chaotic Roblox plot twist 💀",
+      "How did that even happen in Roblox?! 😂",
+      "Zero hesitation, pure Roblox chaos!",
+      "#1 is the funniest Roblox moment ever clipped 😂",
     ],
   },
   {
@@ -591,8 +681,16 @@ export function normalizeHashtags(raw) {
  * - YouTube Shorts: #Shorts + debate hook + 1-click ?sub_confirmation=1 subscribe link
  * - TikTok Normal Video: Follower + Part 2 hook + clean TikTok hashtags (NO #Shorts)
  */
-export function makeSocialMetadata(title, topic, captions, watermark = "@VividlyVibe", customHashtags = "") {
-  const cleanHandle = String(watermark || "@VividlyVibe").trim().replace(/^@+/, "") || "VividlyVibe";
+export function makeSocialMetadata(
+  title,
+  topic,
+  captions,
+  watermark = "@VividlyVibe",
+  customHashtags = "",
+  youtubeHandle = "@VividlyVibe-16",
+) {
+  const cleanTikTokHandle = String(watermark || "@VividlyVibe").trim().replace(/^@+/, "") || "VividlyVibe";
+  const cleanYtHandle = String(youtubeHandle || "@VividlyVibe-16").trim().replace(/^@+/, "") || "VividlyVibe-16";
   const topicTag = slugify(topic || title, "viral").replace(/-/g, "");
   const isAsmr = /\b(asmr|satisfying|slime|soap|crunch)\b/i.test(`${title} ${topic}`);
   const userTags = normalizeHashtags(customHashtags);
@@ -616,16 +714,17 @@ export function makeSocialMetadata(title, topic, captions, watermark = "@Vividly
   const description = [
     hookLine,
     listLines ? `\n${listLines}` : "",
-    `\n🔔 Subscribe to @${cleanHandle} for daily viral rankings:\nhttps://www.youtube.com/@${cleanHandle}?sub_confirmation=1`,
+    `\n🔔 Subscribe to Vividly Vibe for daily viral rankings:\nhttps://www.youtube.com/@${cleanYtHandle}?sub_confirmation=1`,
     `\n${ytTags.join(" ")}`,
   ]
     .filter(Boolean)
     .join("\n");
 
-  const ytTitle = /\b#shorts\b/i.test(title) ? title.slice(0, 100) : `${title} #Shorts`.slice(0, 100);
+  const cleanBase = String(title || "").replace(/(^|\s)#shorts\b/gi, "").replace(/\s+/g, " ").trim();
+  const ytTitle = `${cleanBase.slice(0, 92)} #Shorts`.trim();
   const tiktokCaption = isAsmr
-    ? `Turn sound up for #1 🎧 Follow @${cleanHandle} for daily ASMR & Part 2! Comment your favourite 👇 ${ttTags.join(" ")}`.slice(0, 220)
-    : `Wait for #1 😂 Follow @${cleanHandle} for Part 2 & daily funny rankings! Comment your #1 👇 ${ttTags.join(" ")}`.slice(0, 220);
+    ? `Turn sound up for #1 🎧 Follow @${cleanTikTokHandle} for daily ASMR & Part 2! Comment your favourite 👇 ${ttTags.join(" ")}`.slice(0, 220)
+    : `Wait for #1 😂 Follow @${cleanTikTokHandle} for Part 2 & daily funny rankings! Comment your #1 👇 ${ttTags.join(" ")}`.slice(0, 220);
 
   return {
     youtubeTitle: ytTitle,

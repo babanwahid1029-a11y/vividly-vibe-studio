@@ -206,6 +206,16 @@ export function renderOverlay({
   drawHeaderTitle(ctx, title);
 
   const count = Math.max(1, items.length);
+  // Golden retention progress bar along the bottom edge of the header bar
+  const progRatio = Math.min(1, Math.max(0.15, (activeIndex + 1) / count));
+  ctx.fillStyle = "rgba(255, 255, 255, 0.14)";
+  ctx.fillRect(0, HEADER_H - 8, W, 8);
+  const barGrad = ctx.createLinearGradient(0, HEADER_H - 8, Math.round(W * progRatio), HEADER_H - 8);
+  barGrad.addColorStop(0, "#FF4B3E");
+  barGrad.addColorStop(0.55, "#FFD23F");
+  barGrad.addColorStop(1, "#32E632");
+  ctx.fillStyle = barGrad;
+  ctx.fillRect(0, HEADER_H - 8, Math.round(W * progRatio), 8);
   const useCountdown = countdownReveal && count >= 2;
   const isFirstClip = activeIndex === 0;
   const isLastClip = activeIndex === count - 1;

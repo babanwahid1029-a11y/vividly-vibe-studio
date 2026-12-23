@@ -280,12 +280,13 @@ async function executeFullAutopilotJob(job, payload = {}) {
     runRecord.clipCount = ordered.length;
     upsertRunRecord(runRecord);
 
-    // 2. Render 1080x1920 ranking MP4 with funny burned-in subtitles, 5->1 retention countdown & Subscribe CTA
+    // 2. Render 1080x1920 ranking MP4 with funny burned-in subtitles, 5->1 retention countdown & Subscribe/Follow CTAs
+    const isAsmrTheme = discovered.themeKind === "asmr";
     const rendered = await renderRankingVideoOnServer({
       title: discovered.title,
       clips: ordered,
       watermark,
-      comedyMode,
+      comedyMode: isAsmrTheme ? false : comedyMode,
       countdownReveal: payload.countdownReveal ?? config.countdownReveal ?? true,
       subscribeCta: payload.subscribeCta ?? config.subscribeCta ?? true,
       splitPlatformCuts: Boolean(platforms.youtube && platforms.tiktok),

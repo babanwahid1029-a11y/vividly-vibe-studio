@@ -68,7 +68,7 @@ export default function PublishModal({
       [
         `🔥 ${clean} — agree with #1 or was #2 better? Drop your vote below! 👇`,
         lines ? `\n${lines}` : "",
-        `\n🔔 Subscribe to @VividlyVibe for daily viral rankings:\nhttps://www.youtube.com/@VividlyVibe?sub_confirmation=1`,
+        `\n🔔 Subscribe to Vividly Vibe for daily viral rankings:\nhttps://www.youtube.com/@VividlyVibe-16?sub_confirmation=1`,
       ]
         .filter(Boolean)
         .join("\n"),

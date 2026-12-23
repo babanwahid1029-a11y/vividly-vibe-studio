@@ -222,8 +222,9 @@ async function publishToYouTubeStudio(page, { videoPath, title, description, vis
   }
 
   await sleep(1500);
-  const shortTitle = /\b#shorts\b/i.test(title) ? title.slice(0, 100) : `${title.slice(0, 92)} #Shorts`;
-  const shortDesc = /\b#shorts\b/i.test(description)
+  const cleanBaseTitle = String(title || "").replace(/(^|\s)#shorts\b/gi, "").replace(/\s+/g, " ").trim();
+  const shortTitle = `${cleanBaseTitle.slice(0, 92)} #Shorts`.trim();
+  const shortDesc = /(^|\s)#shorts\b/i.test(description)
     ? description
     : `${description ? `${description}\n\n` : ""}#Shorts`;
 
