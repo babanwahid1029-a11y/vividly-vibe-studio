@@ -1,0 +1,14 @@
+services:
+  - type: web
+    name: vividly-vibe-studio
+    runtime: docker
+    plan: starter
+    envVars:
+      - key: PORT
+        value: "5173"
+      - key: CHROME
+        value: "/usr/bin/chromium"
+    disk:
+      name: vividly-vibe-data
+      mountPath: /app/.autopilot
+      sizeGB: 10
