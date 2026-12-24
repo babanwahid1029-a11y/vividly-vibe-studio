@@ -408,12 +408,86 @@ const THEMED_NICHES = [
       "#1 officially has the worst luck on planet Earth 😂",
     ],
   },
+  // Inspired by top global Shorts formats (Zach King illusions, Daniel LaBelle physical comedy,
+  // Zack D. Films wild science, MrBeast/Stokes Twins challenges, IShowSpeed chaos) — original compilations only!
+  {
+    topic: "Mind-Blowing Optical Illusions",
+    title: "Ranking Craziest Optical Illusions",
+    kind: "funny",
+    mustMatch: ["illusion", "illusions", "magic", "trick", "optical", "mind blowing", "perspective"],
+    queries: [
+      "ytsearch35:craziest optical illusions shorts",
+      "ytsearch30:mind blowing magic trick illusion viral",
+      "ytsearch25:optical illusions that break your brain shorts",
+    ],
+    subtitles: [
+      "Your brain is going to need a second to process this 🤯",
+      "Watch closely — how did that even happen?! 👀",
+      "Wait for the reveal at the end of this illusion 🤯",
+      "I had to replay this three times to understand it!",
+      "#1 completely broke reality — did you catch the trick? 🤯",
+    ],
+  },
+  {
+    topic: "Craziest Challenges Caught On Camera",
+    title: "Ranking Craziest Viral Challenges",
+    kind: "funny",
+    mustMatch: ["challenge", "challenges", "dare", "try not to", "impossible"],
+    queries: [
+      "ytsearch35:funny viral challenge fails shorts",
+      "ytsearch30:craziest impossible challenge moments viral",
+      "ytsearch25:hilarious challenge gone wrong shorts",
+    ],
+    subtitles: [
+      "Nobody expected the challenge to end like THAT 😂",
+      "10/10 effort, 0/10 survival rate on this challenge 💀",
+      "Wait till the final second of this challenge 🔥",
+      "Would you even attempt this for $10,000?!",
+      "#1 is the wildest challenge moment ever filmed 🔥",
+    ],
+  },
+  {
+    topic: "Hilarious Physical Comedy Fails",
+    title: "Ranking Funniest Slips And Falls",
+    kind: "funny",
+    mustMatch: ["slip", "fall", "falling", "trip", "tripped", "ice", "clumsy", "wipeout"],
+    queries: [
+      "ytsearch35:funny slip and fall fails shorts",
+      "ytsearch30:hilarious wipeout clumsy moments viral",
+      "ytsearch25:funny ice slipping fails shorts",
+    ],
+    subtitles: [
+      "Cartoon physics literally activated in real life 😂",
+      "His feet went in two completely different directions 💀",
+      "Wait for the dramatic recovery attempt 😂",
+      "Gravity really chose violence today!",
+      "#1 is the funniest wipeout ever caught on camera 😂",
+    ],
+  },
+  {
+    topic: "Wild Science & Physics Moments",
+    title: "Ranking Wildest Science Moments",
+    kind: "funny",
+    mustMatch: ["science", "physics", "experiment", "chemistry", "reaction", "magnet", "gravity"],
+    queries: [
+      "ytsearch35:crazy science experiment moments shorts",
+      "ytsearch30:wild physics reaction experiment viral",
+      "ytsearch25:unbelievable science moments shorts",
+    ],
+    subtitles: [
+      "Wait until the chemical reaction kicks in 🤯",
+      "Physics really looks like pure magic sometimes ⚡",
+      "Watch what happens in the last 3 seconds 👀",
+      "Why wasn't science class ever THIS cool?!",
+      "#1 is the wildest science experiment ever filmed 🤯",
+    ],
+  },
 ];
 
 // Copyright Guard heuristics: block commercial music, media studios, broadcast networks,
 // record labels, movie clips, and explicit copyright-claimed descriptions.
 const BLOCKED_CHANNEL_RX =
-  /\b(vevo|records|recordings|music\s*group|universal\s*music|sony\s*music|warner\s*music|atlantic\s*records|interscope|republic\s*records|columbia\s*records|disney|pixar|marvel|netflix|hbo|paramount|lionsgate|a24|universal\s*pictures|warner\s*bros|espn|nba|nfl|mlb|nhl|fifa|uefa|ufc|wwe|formula\s*1|f1|bbc|cnn|fox\s*news|nbc|cbs|abc\s*news|comedy\s*central|mtv|nickelodeon|cartoon\s*network)\b/i;
+  /\b(vevo|records|recordings|music\s*group|universal\s*music|sony\s*music|warner\s*music|atlantic\s*records|interscope|republic\s*records|columbia\s*records|disney|pixar|marvel|netflix|hbo|paramount|lionsgate|a24|universal\s*pictures|warner\s*bros|espn|nba|nfl|mlb|nhl|fifa|uefa|ufc|wwe|formula\s*1|f1|bbc|cnn|fox\s*news|nbc|cbs|abc\s*news|comedy\s*central|mtv|nickelodeon|cartoon\s*network|mrbeast|zach\s*king|daniel\s*labelle|zack\s*d\.?\s*films|stokes\s*twins|alan\s*chikin\s*chow|alan'?s\s*universe|topper\s*guild|ray\s*william\s*johnson|law\s*by\s*mike|dylan\s*page|ishowspeed|kimpro|zamzam\s*brothers|kl\s*bro\s*biju|shorts\s*break|anaya\s*kandhal|mr\s*degree|colin\s*amazing)\b/i;
 
 const BLOCKED_TEXT_RX =
   /\b(official\s+music\s+video|official\s+audio|official\s+trailer|official\s+lyric|provided\s+to\s+youtube\s+by|licensed\s+to\s+youtube\s+by|all\s+rights\s+reserved|auto-generated\s+by\s+youtube|full\s+movie|full\s+episode|movie\s+clip|music\s+video|copyright\s+©|©\s*20\d\d)\b/i;
