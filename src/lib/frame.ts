@@ -35,6 +35,8 @@ export interface OverlayInput {
   watermark?: string;
   /** Custom top black header bar height (0..560, default 310). */
   headerHeight?: number;
+  /** Whether to draw the 1. 2. 3. ranking list (false in Manual Full Video mode). */
+  showRanking?: boolean;
   /** Reveals ranks from N down to #1 so viewers stay until the finale. */
   countdownReveal?: boolean;
   /** Draws a high-converting Subscribe CTA pill on the final clip. */
@@ -206,6 +208,7 @@ export function renderOverlay({
   subtitle = "",
   watermark = CHANNEL_HANDLE,
   headerHeight = HEADER_H,
+  showRanking = true,
   countdownReveal = false,
   subscribeCta = true,
 }: OverlayInput): Overlay {
@@ -219,7 +222,7 @@ export function renderOverlay({
 
   const count = Math.max(1, items.length);
   // Golden retention progress bar along the bottom edge of the header bar (only when header is visible)
-  if (headerH >= 16) {
+  if (showRanking && headerH >= 16) {
     const progRatio = Math.min(1, Math.max(0.15, (activeIndex + 1) / count));
     ctx.fillStyle = "rgba(255, 255, 255, 0.14)";
     ctx.fillRect(0, headerH - 8, W, 8);
@@ -230,7 +233,7 @@ export function renderOverlay({
     ctx.fillStyle = barGrad;
     ctx.fillRect(0, headerH - 8, Math.round(W * progRatio), 8);
   }
-  const useCountdown = countdownReveal && count >= 2;
+  const useCountdown = showRanking && countdownReveal && count >= 2;
   const isFirstClip = activeIndex === 0;
   const isLastClip = activeIndex === count - 1;
 
@@ -259,54 +262,56 @@ export function renderOverlay({
   }
 
   // Scale spacing & font size smoothly when there are many clips (e.g. Top 10+).
-  const listTop = Math.max(150, headerH + 170);
-  const listBottom = H - 360;
-  const availH = listBottom - listTop;
-  const rowGap = Math.min(175, Math.max(82, Math.floor(availH / Math.max(count, 5))));
-  const numSize = Math.min(76, Math.max(46, Math.round(rowGap * 0.56)));
-  const labelSize = Math.min(48, Math.max(32, Math.round(numSize * 0.64)));
+  if (showRanking) {
+    const listTop = Math.max(150, headerH + 170);
+    const listBottom = H - 360;
+    const availH = listBottom - listTop;
+    const rowGap = Math.min(175, Math.max(82, Math.floor(availH / Math.max(count, 5))));
+    const numSize = Math.min(76, Math.max(46, Math.round(rowGap * 0.56)));
+    const labelSize = Math.min(48, Math.max(32, Math.round(numSize * 0.64)));
 
-  const leftX = 54;
-  const maxLabelW = W - leftX - 230;
+    const leftX = 54;
+    const maxLabelW = W - leftX - 230;
 
-  ctx.textAlign = "left";
-  ctx.textBaseline = "middle";
+    ctx.textAlign = "left";
+    ctx.textBaseline = "middle";
 
-  for (let i = 0; i < count; i++) {
-    const rank = i + 1;
-    const rowY = listTop + i * rowGap;
-    const numStr = `${rank}.`;
-    // In countdown mode, clip 0 reveals rank N (bottom row) and the final clip reveals rank 1 (top row)!
-    const clipSlot = useCountdown ? count - 1 - i : i;
-    const isRevealed = clipSlot <= activeIndex;
-    const isCurrent = clipSlot === activeIndex;
-    const clipText = (items[clipSlot] ?? "").trim();
+    for (let i = 0; i < count; i++) {
+      const rank = i + 1;
+      const rowY = listTop + i * rowGap;
+      const numStr = `${rank}.`;
+      // In countdown mode, clip 0 reveals rank N (bottom row) and the final clip reveals rank 1 (top row)!
+      const clipSlot = useCountdown ? count - 1 - i : i;
+      const isRevealed = clipSlot <= activeIndex;
+      const isCurrent = clipSlot === activeIndex;
+      const clipText = (items[clipSlot] ?? "").trim();
 
-    ctx.font = `900 ${numSize}px ${TEXT_FONT}`;
-    const numW = ctx.measureText(numStr).width;
+      ctx.font = `900 ${numSize}px ${TEXT_FONT}`;
+      const numW = ctx.measureText(numStr).width;
 
-    ctx.save();
-    if (!isRevealed) ctx.globalAlpha = 0.85;
-    drawOutlinedText(ctx, numStr, leftX, rowY, rankColour(rank), Math.max(10, Math.round(numSize * 0.2)));
+      ctx.save();
+      if (!isRevealed) ctx.globalAlpha = 0.85;
+      drawOutlinedText(ctx, numStr, leftX, rowY, rankColour(rank), Math.max(10, Math.round(numSize * 0.2)));
 
-    if (isRevealed && clipText) {
-      ctx.font = `800 ${labelSize}px ${TEXT_FONT}`;
-      const label = truncateToWidth(ctx, clipText, maxLabelW);
-      const labelX = leftX + numW + 18;
-      drawOutlinedText(
-        ctx,
-        label,
-        labelX,
-        rowY + 2,
-        isCurrent ? "#FFFFFF" : "#F2F2F5",
-        Math.max(8, Math.round(labelSize * 0.22)),
-      );
-    } else if (!isRevealed && useCountdown && rank === 1) {
-      // Mystery teaser on #1 keeps viewers watching all the way to the finale.
-      ctx.font = `800 ${labelSize}px ${TEXT_FONT}`;
-      drawOutlinedText(ctx, "???", leftX + numW + 18, rowY + 2, "#FFD23F", Math.max(8, Math.round(labelSize * 0.2)));
+      if (isRevealed && clipText) {
+        ctx.font = `800 ${labelSize}px ${TEXT_FONT}`;
+        const label = truncateToWidth(ctx, clipText, maxLabelW);
+        const labelX = leftX + numW + 18;
+        drawOutlinedText(
+          ctx,
+          label,
+          labelX,
+          rowY + 2,
+          isCurrent ? "#FFFFFF" : "#F2F2F5",
+          Math.max(8, Math.round(labelSize * 0.22)),
+        );
+      } else if (!isRevealed && useCountdown && rank === 1) {
+        // Mystery teaser on #1 keeps viewers watching all the way to the finale.
+        ctx.font = `800 ${labelSize}px ${TEXT_FONT}`;
+        drawOutlinedText(ctx, "???", leftX + numW + 18, rowY + 2, "#FFD23F", Math.max(8, Math.round(labelSize * 0.2)));
+      }
+      ctx.restore();
     }
-    ctx.restore();
   }
 
   // Optional burned-in viral subtitle pill in the lower safe zone (above watermark/CTA).

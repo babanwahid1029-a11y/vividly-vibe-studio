@@ -127,6 +127,8 @@ function friendlyError(err: unknown, clipNo: number | null, tail: string): Error
 
 export interface ExportOptions {
   headerHeight?: number;
+  showRanking?: boolean;
+  watermark?: string;
   countdownReveal?: boolean;
   subscribeCta?: boolean;
 }
@@ -211,6 +213,8 @@ export async function exportVideo(
         activeIndex: i,
         subtitle: clip.subtitle || "",
         headerHeight: headerH,
+        showRanking: options.showRanking ?? true,
+        watermark: options.watermark,
         countdownReveal: options.countdownReveal ?? false,
         subscribeCta: options.subscribeCta ?? true,
       });

@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useLayoutEffect, useRef, useState } from "react";
+import { useCallback, useEffect, useLayoutEffect, useRef, useState, type FormEvent } from "react";
 import ClipCard from "./components/ClipCard";
 import Preview from "./components/Preview";
 import Modal from "./components/Modal";
@@ -8,35 +8,52 @@ import {
   AlertIcon,
   CheckIcon,
   DownloadIcon,
+  LinkIcon,
   PlusIcon,
   ResetIcon,
   SendIcon,
   ShuffleIcon,
   SparklesIcon,
 } from "./components/Icons";
-import { emptyClip, fetchVideoFromUrl, isVideoFile, readMetadata, shuffled, type Clip } from "./lib/clips";
+import { emptyClip, fetchVideoFromUrl, formatTime, isVideoFile, readMetadata, shuffled, type Clip } from "./lib/clips";
 import { cancelExport, ExportCancelled, exportVideo } from "./lib/exporter";
-import { ensureFonts, HEADER_H } from "./lib/frame";
+import { CHANNEL_HANDLE, ensureFonts, HEADER_H } from "./lib/frame";
 
 type ExportState =
   | { status: "idle" }
   | { status: "running"; stage: string; progress: number; intent: "download" | "publish" }
-  | { status: "done"; url: string; blob: Blob; fileName: string; size: number }
+  | { status: "done"; url: string; blob: Blob; fileName: string; size: number; publishTitle: string; publishHashtags: string; publishTexts: string[] }
   | { status: "error"; message: string };
 
-type ViewMode = "studio" | "autopilot";
+type ViewMode = "studio" | "full" | "autopilot";
+
+const DEFAULT_HASHTAGS = "#kurd #slemany #kurdistan #erbil #hawler #suli #suly #viral #funny #fyp #ranking";
 
 const slug = (s: string) =>
   s.toLowerCase().replace(/[^a-z0-9]+/g, "-").replace(/^-+|-+$/g, "").slice(0, 60) || "ranking-short";
 
 export default function App() {
   const [view, setView] = useState<ViewMode>("studio");
+
+  // ---------- Manual Studio (Multi-Clip Ranking) State ----------
   const [title, setTitle] = useState("");
   const [headerHeight, setHeaderHeight] = useState(HEADER_H);
-  const [manualHashtags, setManualHashtags] = useState("#kurd #slemany #kurdistan #erbil #hawler #suli #suly #viral #funny #fyp #ranking");
+  const [manualHashtags, setManualHashtags] = useState(DEFAULT_HASHTAGS);
   const [countdownReveal, setCountdownReveal] = useState(true);
   const [subscribeCta, setSubscribeCta] = useState(true);
   const [clips, setClips] = useState<Clip[]>(() => [emptyClip()]);
+
+  // ---------- Manual Full Video (Single Link) State ----------
+  const [fullClip, setFullClip] = useState<Clip>(() => emptyClip());
+  const [fullLinkUrl, setFullLinkUrl] = useState("");
+  const [fullFetching, setFullFetching] = useState(false);
+  const [fullLinkError, setFullLinkError] = useState<string | null>(null);
+  const [fullFetchedTitle, setFullFetchedTitle] = useState("");
+  const [fullHeaderHeight, setFullHeaderHeight] = useState(0);
+  const [fullWatermark, setFullWatermark] = useState(CHANNEL_HANDLE);
+  const [fullHashtags, setFullHashtags] = useState(DEFAULT_HASHTAGS);
+  const [fullFollowCta, setFullFollowCta] = useState(true);
+
   const [confirmReset, setConfirmReset] = useState(false);
   const [exp, setExp] = useState<ExportState>({ status: "idle" });
   const [publishOpen, setPublishOpen] = useState(false);
@@ -44,13 +61,21 @@ export default function App() {
 
   const clipsRef = useRef(clips);
   clipsRef.current = clips;
+  const fullClipRef = useRef(fullClip);
+  fullClipRef.current = fullClip;
 
-  useEffect(() => () => clipsRef.current.forEach((c) => c.url && URL.revokeObjectURL(c.url)), []);
+  useEffect(
+    () => () => {
+      clipsRef.current.forEach((c) => c.url && URL.revokeObjectURL(c.url));
+      if (fullClipRef.current.url) URL.revokeObjectURL(fullClipRef.current.url);
+    },
+    [],
+  );
 
   const ready = clips.filter((c) => c.file);
   const rankOf = new Map(ready.map((c, k) => [c.id, k + 1]));
 
-  // ---------- File handling ----------
+  // ---------- Manual Studio File Handling ----------
   const attachFile = useCallback(async (id: string, file: File) => {
     const url = URL.createObjectURL(file);
     setClips((cs) =>
@@ -91,6 +116,49 @@ export default function App() {
     },
     [attachFile],
   );
+
+  // ---------- Manual Full Video Link Fetch ----------
+  const handleFullLinkSubmit = async (e: FormEvent) => {
+    e.preventDefault();
+    const trimmed = fullLinkUrl.trim();
+    if (!trimmed || fullFetching) return;
+    setFullLinkError(null);
+    setFullFetching(true);
+    try {
+      const { file, title: fetchedTitle } = await fetchVideoFromUrl(trimmed);
+      const url = URL.createObjectURL(file);
+      setFullClip((prev) => {
+        if (prev.url) URL.revokeObjectURL(prev.url);
+        return { ...prev, file, url, scale: 1, offsetX: 0, offsetY: 0, width: 0, height: 0, duration: 0, previewable: true };
+      });
+      setFullFetchedTitle(fetchedTitle || file.name.replace(/\.[^.]+$/, ""));
+      setFullLinkUrl("");
+      const meta = await readMetadata(url);
+      setFullClip((prev) => (prev.url === url ? { ...prev, ...meta } : prev));
+    } catch (err) {
+      setFullLinkError(err instanceof Error ? err.message : "Could not fetch that video link.");
+    } finally {
+      setFullFetching(false);
+    }
+  };
+
+  const setFullClipTransform = useCallback(
+    (_id: string, patch: { scale?: number; offsetX?: number; offsetY?: number }) =>
+      setFullClip((prev) => ({ ...prev, ...patch })),
+    [],
+  );
+
+  const resetFullVideo = () => {
+    if (fullClip.url) URL.revokeObjectURL(fullClip.url);
+    setFullClip(emptyClip());
+    setFullLinkUrl("");
+    setFullLinkError(null);
+    setFullFetchedTitle("");
+    setFullHeaderHeight(0);
+    setFullWatermark(CHANNEL_HANDLE);
+    setFullHashtags(DEFAULT_HASHTAGS);
+    setFullFollowCta(true);
+  };
 
   const addSection = () => {
     const c = emptyClip();
@@ -155,22 +223,29 @@ export default function App() {
     setClips([emptyClip()]);
     setTitle("");
     setHeaderHeight(HEADER_H);
-    setManualHashtags("#kurd #slemany #kurdistan #erbil #hawler #suli #suly #viral #funny #fyp #ranking");
+    setManualHashtags(DEFAULT_HASHTAGS);
     setConfirmReset(false);
     window.scrollTo({ top: 0, behavior: "smooth" });
   };
 
-  // ---------- Export (Download or Direct Publish) ----------
-  const runExport = async (intent: "download" | "publish") => {
-    if (!ready.length) return;
+  // ---------- Export (Download or Direct Publish — works for BOTH Manual Studio & Manual Full Video) ----------
+  const runExport = async (intent: "download" | "publish", mode: "studio" | "full" = "studio") => {
+    const isFull = mode === "full";
+    const targetClips = isFull ? (fullClip.file ? [fullClip] : []) : ready;
+    if (!targetClips.length) return;
+
+    const exportTitle = isFull ? "" : title.trim();
+    const publishTitle = isFull ? fullFetchedTitle.trim() || "Viral Video" : title.trim() || "Ranking Viral Moments";
+    const publishHashtags = isFull ? fullHashtags : manualHashtags;
+
     setExp({ status: "running", stage: "Preparing…", progress: 0, intent });
     try {
       await ensureFonts();
       const blob = await exportVideo(
-        title.trim(),
-        ready.map((c) => ({
+        exportTitle,
+        targetClips.map((c) => ({
           file: c.file!,
-          text: c.text.trim(),
+          text: isFull ? "" : c.text.trim(),
           subtitle: c.subtitle.trim(),
           scale: c.scale,
           offsetX: c.offsetX,
@@ -180,11 +255,33 @@ export default function App() {
           duration: c.duration,
         })),
         ({ stage, progress }) => setExp({ status: "running", stage, progress, intent }),
-        { headerHeight, countdownReveal, subscribeCta },
+        isFull
+          ? {
+              headerHeight: fullHeaderHeight,
+              showRanking: false,
+              watermark: fullWatermark.trim() || CHANNEL_HANDLE,
+              countdownReveal: false,
+              subscribeCta: fullFollowCta,
+            }
+          : {
+              headerHeight,
+              showRanking: true,
+              countdownReveal,
+              subscribeCta,
+            },
       );
       const url = URL.createObjectURL(blob);
-      const fileName = `${slug(title)}.mp4`;
-      setExp({ status: "done", url, blob, fileName, size: blob.size });
+      const fileName = `${slug(publishTitle)}.mp4`;
+      setExp({
+        status: "done",
+        url,
+        blob,
+        fileName,
+        size: blob.size,
+        publishTitle,
+        publishHashtags,
+        publishTexts: isFull ? [] : ready.map((c) => c.text.trim()),
+      });
       if (intent === "publish") {
         setPublishOpen(true);
       } else {
@@ -239,6 +336,13 @@ export default function App() {
           </button>
           <button
             type="button"
+            className={`mode-tab${view === "full" ? " is-active" : ""}`}
+            onClick={() => setView("full")}
+          >
+            Manual Full Video
+          </button>
+          <button
+            type="button"
             className={`mode-tab${view === "autopilot" ? " is-active" : ""}`}
             onClick={() => setView("autopilot")}
           >
@@ -253,6 +357,226 @@ export default function App() {
         <main className="autopilot-main">
           <AutopilotPanel onNotify={setNotice} />
         </main>
+      ) : view === "full" ? (
+        <>
+          <main className="layout">
+            <div className="workspace">
+              <section className="hashtags-block" style={{ marginTop: 0 }}>
+                <label htmlFor="full-hashtags" className="section-label">
+                  Hashtags (for YouTube Shorts &amp; Normal TikTok Video)
+                </label>
+                <input
+                  id="full-hashtags"
+                  className="subtitle-input"
+                  type="text"
+                  placeholder="#kurd #slemany #kurdistan #erbil #hawler #suli #suly"
+                  value={fullHashtags}
+                  maxLength={220}
+                  onChange={(e) => setFullHashtags(e.target.value)}
+                  autoComplete="off"
+                />
+                <div className="growth-toggles">
+                  <label className="ap-check">
+                    <input
+                      type="checkbox"
+                      checked={fullFollowCta}
+                      onChange={(e) => setFullFollowCta(e.target.checked)}
+                    />
+                    <span>Finale Follow (TikTok) + Subscribe (YouTube) CTA</span>
+                  </label>
+                </div>
+              </section>
+
+              <article className="clip-card" aria-label="Full Video Link">
+                <header className="clip-head">
+                  <h2 className="clip-title">FULL VIDEO</h2>
+                  {fullClip.file && (
+                    <button
+                      type="button"
+                      className="link-btn"
+                      onClick={() => {
+                        if (fullClip.url) URL.revokeObjectURL(fullClip.url);
+                        setFullClip((prev) => ({ ...emptyClip(), subtitle: prev.subtitle }));
+                      }}
+                    >
+                      Change link
+                    </button>
+                  )}
+                </header>
+
+                {fullClip.file && fullClip.url ? (
+                  <div className="clip-media">
+                    {fullClip.previewable ? (
+                      <video src={fullClip.url} controls playsInline preload="metadata" />
+                    ) : (
+                      <div className="no-preview">
+                        <AlertIcon />
+                        <p>This browser can&apos;t preview this format, but it will still be exported and published.</p>
+                      </div>
+                    )}
+                    <div className="clip-meta">
+                      <span className="file-name" title={fullClip.file.name}>{fullClip.file.name}</span>
+                      <span className="file-info">
+                        {fullClip.duration ? formatTime(fullClip.duration) : "—"}
+                        {fullClip.width ? ` · ${fullClip.width}×${fullClip.height}` : ""}
+                      </span>
+                    </div>
+                    <div className="transform-panel" aria-label="Scale and position for full video">
+                      <div className="transform-head">
+                        <span>Scale &amp; Position</span>
+                        {(fullClip.scale !== 1 || fullClip.offsetX !== 0 || fullClip.offsetY !== 0) && (
+                          <button
+                            type="button"
+                            className="link-btn"
+                            onClick={() => setFullClipTransform(fullClip.id, { scale: 1, offsetX: 0, offsetY: 0 })}
+                          >
+                            Reset frame
+                          </button>
+                        )}
+                      </div>
+                      <div className="transform-sliders">
+                        <label className="t-slider">
+                          <span>Zoom <b>{Math.round(fullClip.scale * 100)}%</b></span>
+                          <input
+                            type="range"
+                            min={0.5}
+                            max={2.4}
+                            step={0.02}
+                            value={fullClip.scale}
+                            onChange={(e) => setFullClipTransform(fullClip.id, { scale: parseFloat(e.target.value) })}
+                          />
+                        </label>
+                        <label className="t-slider">
+                          <span>Up / Down <b>{fullClip.offsetY > 0 ? `+${fullClip.offsetY}` : fullClip.offsetY}px</b></span>
+                          <input
+                            type="range"
+                            min={-600}
+                            max={600}
+                            step={4}
+                            value={fullClip.offsetY}
+                            onChange={(e) => setFullClipTransform(fullClip.id, { offsetY: parseInt(e.target.value, 10) })}
+                          />
+                        </label>
+                        <label className="t-slider">
+                          <span>Left / Right <b>{fullClip.offsetX > 0 ? `+${fullClip.offsetX}` : fullClip.offsetX}px</b></span>
+                          <input
+                            type="range"
+                            min={-480}
+                            max={480}
+                            step={4}
+                            value={fullClip.offsetX}
+                            onChange={(e) => setFullClipTransform(fullClip.id, { offsetX: parseInt(e.target.value, 10) })}
+                          />
+                        </label>
+                      </div>
+                    </div>
+                  </div>
+                ) : (
+                  <>
+                    <form className="url-import" onSubmit={handleFullLinkSubmit}>
+                      <div className="url-input-wrap">
+                        <span className="url-icon" aria-hidden="true"><LinkIcon width={17} height={17} /></span>
+                        <input
+                          type="url"
+                          className="url-input"
+                          placeholder="Paste YouTube, TikTok, Instagram, Snapchat or any social link..."
+                          value={fullLinkUrl}
+                          disabled={fullFetching}
+                          onChange={(e) => {
+                            setFullLinkUrl(e.target.value);
+                            if (fullLinkError) setFullLinkError(null);
+                          }}
+                          aria-label="Paste social media video link"
+                        />
+                      </div>
+                      <button type="submit" className="url-btn" disabled={!fullLinkUrl.trim() || fullFetching}>
+                        {fullFetching ? (
+                          <>
+                            <span className="spinner" aria-hidden="true" /> Fetching…
+                          </>
+                        ) : (
+                          "Fetch video"
+                        )}
+                      </button>
+                    </form>
+                    {fullLinkError && (
+                      <p className="url-error" role="alert">
+                        {fullLinkError}
+                      </p>
+                    )}
+                  </>
+                )}
+
+                <label className="field field-compact">
+                  <span className="field-label">Watermark on video</span>
+                  <input
+                    type="text"
+                    className="subtitle-input"
+                    placeholder="@VividlyVibe"
+                    value={fullWatermark}
+                    maxLength={40}
+                    onChange={(e) => setFullWatermark(e.target.value)}
+                  />
+                </label>
+
+                <label className="field field-compact">
+                  <span className="field-label">Subtitle for this clip (burned onto video)</span>
+                  <input
+                    type="text"
+                    className="subtitle-input"
+                    placeholder="e.g. Wait for it... no way that happened!"
+                    value={fullClip.subtitle}
+                    maxLength={140}
+                    onChange={(e) => setFullClip((prev) => ({ ...prev, subtitle: e.target.value }))}
+                  />
+                </label>
+              </article>
+            </div>
+
+            <aside className="preview-col">
+              <Preview
+                title=""
+                clips={fullClip.file ? [fullClip] : []}
+                headerHeight={fullHeaderHeight}
+                onHeaderHeight={setFullHeaderHeight}
+                onClipTransform={setFullClipTransform}
+                showRanking={false}
+                watermark={fullWatermark}
+                countdownReveal={false}
+                subscribeCta={fullFollowCta}
+              />
+            </aside>
+          </main>
+
+          <footer className="actionbar">
+            <div className="actionbar-inner">
+              <p className="actionbar-status" aria-live="polite">
+                {fullClip.file ? "Full video ready — no rank numbers, watermark & CTA applied." : "Paste a social link above and click Fetch video."}
+              </p>
+              <div className="actions">
+                <button
+                  type="button"
+                  className="btn btn-primary"
+                  onClick={() => void runExport("download", "full")}
+                  disabled={!fullClip.file}
+                >
+                  <DownloadIcon /> Download video
+                </button>
+                <button
+                  type="button"
+                  className="btn btn-publish"
+                  onClick={() => void runExport("publish", "full")}
+                  disabled={!fullClip.file}
+                >
+                  <SendIcon /> Publish YT &amp; TikTok
+                </button>
+                <button type="button" className="btn btn-ghost" onClick={resetFullVideo}>
+                  <ResetIcon /> Reset
+                </button>
+              </div>
+            </div>
+          </footer>
+        </>
       ) : (
         <>
           <main className="layout">
@@ -281,7 +605,7 @@ export default function App() {
                   type="text"
                   placeholder="#viral #funny #fyp #ranking"
                   value={manualHashtags}
-                  maxLength={180}
+                  maxLength={220}
                   onChange={(e) => setManualHashtags(e.target.value)}
                   autoComplete="off"
                 />
@@ -342,6 +666,7 @@ export default function App() {
                 headerHeight={headerHeight}
                 onHeaderHeight={setHeaderHeight}
                 onClipTransform={setClipTransform}
+                showRanking={true}
                 countdownReveal={countdownReveal}
                 subscribeCta={subscribeCta}
               />
@@ -356,10 +681,10 @@ export default function App() {
                   : `${ready.length} clip${ready.length > 1 ? "s" : ""} ready${empties ? ` · ${empties} empty skipped` : ""}`}
               </p>
               <div className="actions">
-                <button type="button" className="btn btn-primary" onClick={() => void runExport("download")} disabled={!ready.length}>
+                <button type="button" className="btn btn-primary" onClick={() => void runExport("download", "studio")} disabled={!ready.length}>
                   <DownloadIcon /> Download video
                 </button>
-                <button type="button" className="btn btn-publish" onClick={() => void runExport("publish")} disabled={!ready.length}>
+                <button type="button" className="btn btn-publish" onClick={() => void runExport("publish", "studio")} disabled={!ready.length}>
                   <SendIcon /> Publish YT &amp; TikTok
                 </button>
                 <button type="button" className="btn btn-secondary" onClick={shuffle} disabled={clips.length < 2}>
@@ -382,7 +707,7 @@ export default function App() {
 
       <Modal open={confirmReset} onClose={() => setConfirmReset(false)} labelledBy="reset-title">
         <h2 id="reset-title" className="modal-title">Reset everything?</h2>
-        <p className="modal-text">This removes all videos, all text, subtitles and the title. It can't be undone.</p>
+        <p className="modal-text">This removes all videos, all text, subtitles and the title. It can&apos;t be undone.</p>
         <div className="modal-actions">
           <button type="button" className="btn btn-secondary" onClick={() => setConfirmReset(false)} autoFocus>
             Keep my work
@@ -435,12 +760,14 @@ export default function App() {
         {exp.status === "error" && (
           <>
             <h2 id="export-title" className="modal-title with-icon">
-              <span className="err-badge"><AlertIcon /></span> Export didn't finish
+              <span className="err-badge"><AlertIcon /></span> Export didn&apos;t finish
             </h2>
             <p className="modal-text">{exp.message}</p>
             <div className="modal-actions">
               <button type="button" className="btn btn-secondary" onClick={closeExport}>Close</button>
-              <button type="button" className="btn btn-primary" onClick={() => void runExport("download")}>Try again</button>
+              <button type="button" className="btn btn-primary" onClick={() => void runExport("download", view === "full" ? "full" : "studio")}>
+                Try again
+              </button>
             </div>
           </>
         )}
@@ -451,9 +778,9 @@ export default function App() {
         onClose={() => setPublishOpen(false)}
         videoBlob={exp.status === "done" ? exp.blob : null}
         fileName={exp.status === "done" ? exp.fileName : "ranking-short.mp4"}
-        title={title}
-        manualHashtags={manualHashtags}
-        clipTexts={ready.map((c) => c.text.trim())}
+        title={exp.status === "done" ? exp.publishTitle : title}
+        manualHashtags={exp.status === "done" ? exp.publishHashtags : manualHashtags}
+        clipTexts={exp.status === "done" ? exp.publishTexts : ready.map((c) => c.text.trim())}
         onNotify={setNotice}
       />
     </div>

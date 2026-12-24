@@ -9,6 +9,8 @@ interface Props {
   headerHeight: number;
   onHeaderHeight: (h: number) => void;
   onClipTransform: (id: string, patch: { scale?: number; offsetX?: number; offsetY?: number }) => void;
+  showRanking?: boolean;
+  watermark?: string;
   countdownReveal?: boolean;
   subscribeCta?: boolean;
 }
@@ -21,6 +23,8 @@ export default function Preview({
   headerHeight,
   onHeaderHeight,
   onClipTransform,
+  showRanking = true,
+  watermark,
   countdownReveal = false,
   subscribeCta = true,
 }: Props) {
@@ -63,11 +67,13 @@ export default function Preview({
             activeIndex: clips.length ? i : 0,
             subtitle: clip?.subtitle || "",
             headerHeight,
+            showRanking,
+            watermark,
             countdownReveal,
             subscribeCta,
           })
         : null,
-    [fonts, title, textsKey, i, clips.length, clip?.subtitle, headerHeight, countdownReveal, subscribeCta], // eslint-disable-line react-hooks/exhaustive-deps
+    [fonts, title, textsKey, i, clips.length, clip?.subtitle, headerHeight, showRanking, watermark, countdownReveal, subscribeCta], // eslint-disable-line react-hooks/exhaustive-deps
   );
 
   const rect = useMemo(
