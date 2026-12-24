@@ -33,10 +33,18 @@ export interface OverlayInput {
   /** Optional burned-in subtitle text displayed in the lower safe zone. */
   subtitle?: string;
   watermark?: string;
+  /** Custom top black header bar height (0..560, default 310). */
+  headerHeight?: number;
   /** Reveals ranks from N down to #1 so viewers stay until the finale. */
   countdownReveal?: boolean;
   /** Draws a high-converting Subscribe CTA pill on the final clip. */
   subscribeCta?: boolean;
+}
+
+export interface VideoTransform {
+  scale?: number;
+  offsetX?: number;
+  offsetY?: number;
 }
 
 export interface Overlay {
@@ -87,23 +95,25 @@ function wrapLines(ctx: CanvasRenderingContext2D, text: string, maxWidth: number
 }
 
 /** Draws the main title centred inside the top black header bar with viral accent highlights. */
-function drawHeaderTitle(ctx: CanvasRenderingContext2D, title: string) {
+function drawHeaderTitle(ctx: CanvasRenderingContext2D, title: string, headerH: number) {
+  if (headerH <= 0) return;
   // Solid black header bar at the top of the frame.
   ctx.fillStyle = "#000000";
-  ctx.fillRect(0, 0, W, HEADER_H);
+  ctx.fillRect(0, 0, W, headerH);
 
   const clean = title.trim();
   if (!clean) return;
 
   const maxWidth = W - SIDE_MARGIN * 2;
-  let size = 94;
+  const maxFont = Math.min(94, Math.max(40, Math.round(headerH * 0.34)));
+  let size = maxFont;
   let lines: string[] = [];
-  for (; size >= 52; size -= 4) {
+  for (; size >= 38; size -= 4) {
     ctx.font = `900 ${size}px ${TEXT_FONT}`;
     lines = wrapLines(ctx, clean, maxWidth);
     if (lines.length <= 2) break;
   }
-  size = Math.max(size, 52);
+  size = Math.max(size, 38);
   ctx.font = `900 ${size}px ${TEXT_FONT}`;
   lines = wrapLines(ctx, clean, maxWidth);
   if (lines.length > 2) {
@@ -115,7 +125,7 @@ function drawHeaderTitle(ctx: CanvasRenderingContext2D, title: string) {
 
   const lineHeight = Math.round(size * 1.14);
   const totalH = lines.length * lineHeight;
-  let y = Math.round((HEADER_H - totalH) / 2) + 8;
+  let y = Math.round((headerH - totalH) / 2) + 4;
 
   // Give the title the classic Shorts colour pop: highlight one word per line in red-orange / cyan.
   const lineAccents = ["#FF4B3E", "#22E5FF"];
@@ -195,27 +205,31 @@ export function renderOverlay({
   activeIndex,
   subtitle = "",
   watermark = CHANNEL_HANDLE,
+  headerHeight = HEADER_H,
   countdownReveal = false,
   subscribeCta = true,
 }: OverlayInput): Overlay {
+  const headerH = Math.max(0, Math.min(560, Math.round(headerHeight)));
   const canvas = document.createElement("canvas");
   canvas.width = W;
   canvas.height = H;
   const ctx = canvas.getContext("2d")!;
 
-  drawHeaderTitle(ctx, title);
+  drawHeaderTitle(ctx, title, headerH);
 
   const count = Math.max(1, items.length);
-  // Golden retention progress bar along the bottom edge of the header bar
-  const progRatio = Math.min(1, Math.max(0.15, (activeIndex + 1) / count));
-  ctx.fillStyle = "rgba(255, 255, 255, 0.14)";
-  ctx.fillRect(0, HEADER_H - 8, W, 8);
-  const barGrad = ctx.createLinearGradient(0, HEADER_H - 8, Math.round(W * progRatio), HEADER_H - 8);
-  barGrad.addColorStop(0, "#FF4B3E");
-  barGrad.addColorStop(0.55, "#FFD23F");
-  barGrad.addColorStop(1, "#32E632");
-  ctx.fillStyle = barGrad;
-  ctx.fillRect(0, HEADER_H - 8, Math.round(W * progRatio), 8);
+  // Golden retention progress bar along the bottom edge of the header bar (only when header is visible)
+  if (headerH >= 16) {
+    const progRatio = Math.min(1, Math.max(0.15, (activeIndex + 1) / count));
+    ctx.fillStyle = "rgba(255, 255, 255, 0.14)";
+    ctx.fillRect(0, headerH - 8, W, 8);
+    const barGrad = ctx.createLinearGradient(0, headerH - 8, Math.round(W * progRatio), headerH - 8);
+    barGrad.addColorStop(0, "#FF4B3E");
+    barGrad.addColorStop(0.55, "#FFD23F");
+    barGrad.addColorStop(1, "#32E632");
+    ctx.fillStyle = barGrad;
+    ctx.fillRect(0, headerH - 8, Math.round(W * progRatio), 8);
+  }
   const useCountdown = countdownReveal && count >= 2;
   const isFirstClip = activeIndex === 0;
   const isLastClip = activeIndex === count - 1;
@@ -229,7 +243,7 @@ export function renderOverlay({
     const pillW = Math.round(tw + 52);
     const pillH = 62;
     const pillX = Math.round((W - pillW) / 2);
-    const pillY = HEADER_H + 28;
+    const pillY = headerH + 28;
     ctx.fillStyle = "rgba(255, 75, 62, 0.92)";
     ctx.beginPath();
     ctx.roundRect(pillX, pillY, pillW, pillH, 999);
@@ -245,7 +259,7 @@ export function renderOverlay({
   }
 
   // Scale spacing & font size smoothly when there are many clips (e.g. Top 10+).
-  const listTop = HEADER_H + 170;
+  const listTop = Math.max(150, headerH + 170);
   const listBottom = H - 360;
   const availH = listBottom - listTop;
   const rowGap = Math.min(175, Math.max(82, Math.floor(availH / Math.max(count, 5))));
@@ -389,32 +403,36 @@ const even = (n: number) => Math.max(2, Math.round(n / 2) * 2);
  * - Vertical clips fill the video area cleanly.
  * - Landscape/square clips are fitted in full over a blurred copy of themselves so nothing is cropped.
  */
-export function layoutVideo(vw: number, vh: number): VideoRect {
+export function layoutVideo(
+  vw: number,
+  vh: number,
+  headerHeight = HEADER_H,
+  transform: VideoTransform = {},
+): VideoRect {
   if (!vw || !vh) {
     vw = 1080;
     vh = 1920;
   }
-  const areaH = H - HEADER_H;
+  const headerH = Math.max(0, Math.min(560, Math.round(headerHeight)));
+  const areaH = H - headerH;
+  const scale = Math.max(0.4, Math.min(2.6, transform.scale ?? 1));
+  const offsetX = Math.round(transform.offsetX ?? 0);
+  const offsetY = Math.round(transform.offsetY ?? 0);
+
   const ratio = vw / vh;
-  if (ratio <= 0.72) {
-    const s = Math.max(W / vw, areaH / vh);
-    const w = even(vw * s);
-    const h = even(vh * s);
-    return {
-      mode: "fill",
-      x: Math.round((W - w) / 2),
-      y: HEADER_H + Math.round((areaH - h) / 2),
-      w,
-      h,
-    };
-  }
-  const s = Math.min(W / vw, areaH / vh);
+  const baseMode: "fill" | "fit" = ratio <= 0.72 ? "fill" : "fit";
+  const baseScale = baseMode === "fill" ? Math.max(W / vw, areaH / vh) : Math.min(W / vw, areaH / vh);
+  const s = baseScale * scale;
   const w = even(vw * s);
   const h = even(vh * s);
+  const x = Math.round((W - w) / 2) + offsetX;
+  const y = headerH + Math.round((areaH - h) / 2) + offsetY;
+  // Use blurred background whenever the clip doesn't completely cover the video area.
+  const coversAll = x <= 0 && y <= headerH && x + w >= W && y + h >= H;
   return {
-    mode: "fit",
-    x: Math.round((W - w) / 2),
-    y: HEADER_H + Math.round((areaH - h) / 2),
+    mode: coversAll ? "fill" : "fit",
+    x,
+    y,
     w,
     h,
   };
@@ -429,22 +447,24 @@ export function drawFrame(
   rect: VideoRect,
   overlay: HTMLCanvasElement | null,
   blurPx: number,
+  headerHeight = HEADER_H,
 ) {
+  const headerH = Math.max(0, Math.min(560, Math.round(headerHeight)));
   ctx.fillStyle = "#000000";
   ctx.fillRect(0, 0, W, H);
   if (source && srcW && srcH) {
     ctx.save();
     ctx.beginPath();
-    ctx.rect(0, HEADER_H, W, H - HEADER_H);
+    ctx.rect(0, headerH, W, H - headerH);
     ctx.clip();
     if (rect.mode === "fit") {
-      const areaH = H - HEADER_H;
+      const areaH = H - headerH;
       const s = Math.max(W / srcW, areaH / srcH);
       const bw = srcW * s;
       const bh = srcH * s;
       ctx.save();
       ctx.filter = `blur(${blurPx}px) brightness(0.55)`;
-      ctx.drawImage(source, (W - bw) / 2 - 40, HEADER_H + (areaH - bh) / 2 - 40, bw + 80, bh + 80);
+      ctx.drawImage(source, (W - bw) / 2 - 40, headerH + (areaH - bh) / 2 - 40, bw + 80, bh + 80);
       ctx.restore();
     }
     ctx.drawImage(source, rect.x, rect.y, rect.w, rect.h);

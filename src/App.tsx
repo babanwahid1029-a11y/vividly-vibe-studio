@@ -16,7 +16,7 @@ import {
 } from "./components/Icons";
 import { emptyClip, fetchVideoFromUrl, isVideoFile, readMetadata, shuffled, type Clip } from "./lib/clips";
 import { cancelExport, ExportCancelled, exportVideo } from "./lib/exporter";
-import { ensureFonts } from "./lib/frame";
+import { ensureFonts, HEADER_H } from "./lib/frame";
 
 type ExportState =
   | { status: "idle" }
@@ -32,6 +32,7 @@ const slug = (s: string) =>
 export default function App() {
   const [view, setView] = useState<ViewMode>("studio");
   const [title, setTitle] = useState("");
+  const [headerHeight, setHeaderHeight] = useState(HEADER_H);
   const [manualHashtags, setManualHashtags] = useState("#kurd #slemany #kurdistan #erbil #hawler #suli #suly #viral #funny #fyp #ranking");
   const [countdownReveal, setCountdownReveal] = useState(true);
   const [subscribeCta, setSubscribeCta] = useState(true);
@@ -114,6 +115,12 @@ export default function App() {
   const setSubtitle = (id: string, subtitle: string) =>
     setClips((cs) => cs.map((c) => (c.id === id ? { ...c, subtitle } : c)));
 
+  const setClipTransform = useCallback(
+    (id: string, patch: { scale?: number; offsetX?: number; offsetY?: number }) =>
+      setClips((cs) => cs.map((c) => (c.id === id ? { ...c, ...patch } : c))),
+    [],
+  );
+
   // ---------- Shuffle with FLIP animation ----------
   const cardRefs = useRef(new Map<string, HTMLElement>());
   const prevTops = useRef(new Map<string, number>());
@@ -147,7 +154,8 @@ export default function App() {
     clips.forEach((c) => c.url && URL.revokeObjectURL(c.url));
     setClips([emptyClip()]);
     setTitle("");
-    setManualHashtags("#viral #funny #fyp #ranking");
+    setHeaderHeight(HEADER_H);
+    setManualHashtags("#kurd #slemany #kurdistan #erbil #hawler #suli #suly #viral #funny #fyp #ranking");
     setConfirmReset(false);
     window.scrollTo({ top: 0, behavior: "smooth" });
   };
@@ -164,12 +172,15 @@ export default function App() {
           file: c.file!,
           text: c.text.trim(),
           subtitle: c.subtitle.trim(),
+          scale: c.scale,
+          offsetX: c.offsetX,
+          offsetY: c.offsetY,
           width: c.width,
           height: c.height,
           duration: c.duration,
         })),
         ({ stage, progress }) => setExp({ status: "running", stage, progress, intent }),
-        { countdownReveal, subscribeCta },
+        { headerHeight, countdownReveal, subscribeCta },
       );
       const url = URL.createObjectURL(blob);
       const fileName = `${slug(title)}.mp4`;
@@ -306,6 +317,7 @@ export default function App() {
                     onImportUrl={(url) => handleImportUrl(clip.id, url)}
                     onText={(t) => setText(clip.id, t)}
                     onSubtitle={(s) => setSubtitle(clip.id, s)}
+                    onTransform={(p) => setClipTransform(clip.id, p)}
                     onRemove={() => removeSection(clip.id)}
                     registerRef={(el) => {
                       if (el) cardRefs.current.set(clip.id, el);
@@ -324,7 +336,15 @@ export default function App() {
             </div>
 
             <aside className="preview-col">
-              <Preview title={title} clips={ready} countdownReveal={countdownReveal} subscribeCta={subscribeCta} />
+              <Preview
+                title={title}
+                clips={ready}
+                headerHeight={headerHeight}
+                onHeaderHeight={setHeaderHeight}
+                onClipTransform={setClipTransform}
+                countdownReveal={countdownReveal}
+                subscribeCta={subscribeCta}
+              />
             </aside>
           </main>
 

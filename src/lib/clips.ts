@@ -6,6 +6,10 @@ export interface Clip {
   url: string | null;
   text: string;
   subtitle: string;
+  /** Free video framing controls (1 = default fit/fill, 0.5..2.5 = zoom). */
+  scale: number;
+  offsetX: number;
+  offsetY: number;
   width: number;
   height: number;
   duration: number;
@@ -22,6 +26,9 @@ export const emptyClip = (): Clip => ({
   url: null,
   text: "",
   subtitle: "",
+  scale: 1,
+  offsetX: 0,
+  offsetY: 0,
   width: 0,
   height: 0,
   duration: 0,

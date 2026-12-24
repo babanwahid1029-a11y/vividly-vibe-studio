@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState, type PointerEvent, type WheelEvent } from "react";
 import { drawFrame, ensureFonts, H, HEADER_H, layoutVideo, rankColour, renderOverlay, W } from "../lib/frame";
 import { formatTime, type Clip } from "../lib/clips";
 import { NextIcon, PauseIcon, PlayIcon, PrevIcon } from "./Icons";
@@ -6,13 +6,24 @@ import { NextIcon, PauseIcon, PlayIcon, PrevIcon } from "./Icons";
 interface Props {
   title: string;
   clips: Clip[]; // uploaded clips, in final order
+  headerHeight: number;
+  onHeaderHeight: (h: number) => void;
+  onClipTransform: (id: string, patch: { scale?: number; offsetX?: number; offsetY?: number }) => void;
   countdownReveal?: boolean;
   subscribeCta?: boolean;
 }
 
 const SCALE = 0.5; // preview canvas renders at 540x960
 
-export default function Preview({ title, clips, countdownReveal = false, subscribeCta = true }: Props) {
+export default function Preview({
+  title,
+  clips,
+  headerHeight,
+  onHeaderHeight,
+  onClipTransform,
+  countdownReveal = false,
+  subscribeCta = true,
+}: Props) {
   const canvasRef = useRef<HTMLCanvasElement>(null);
   const videoRef = useRef<HTMLVideoElement>(null);
   const [fonts, setFonts] = useState(false);
@@ -51,16 +62,22 @@ export default function Preview({ title, clips, countdownReveal = false, subscri
             items: clips.length ? clips.map((c) => c.text) : [""],
             activeIndex: clips.length ? i : 0,
             subtitle: clip?.subtitle || "",
+            headerHeight,
             countdownReveal,
             subscribeCta,
           })
         : null,
-    [fonts, title, textsKey, i, clips.length, clip?.subtitle, countdownReveal, subscribeCta], // eslint-disable-line react-hooks/exhaustive-deps
+    [fonts, title, textsKey, i, clips.length, clip?.subtitle, headerHeight, countdownReveal, subscribeCta], // eslint-disable-line react-hooks/exhaustive-deps
   );
 
   const rect = useMemo(
-    () => layoutVideo(clip?.width ?? 0, clip?.height ?? 0),
-    [clip?.width, clip?.height],
+    () =>
+      layoutVideo(clip?.width ?? 0, clip?.height ?? 0, headerHeight, {
+        scale: clip?.scale ?? 1,
+        offsetX: clip?.offsetX ?? 0,
+        offsetY: clip?.offsetY ?? 0,
+      }),
+    [clip?.width, clip?.height, clip?.scale, clip?.offsetX, clip?.offsetY, headerHeight],
   );
 
   const draw = useCallback(() => {
@@ -71,17 +88,26 @@ export default function Preview({ title, clips, countdownReveal = false, subscri
     const ready = !!clip?.previewable && !!v && v.readyState >= 2 && v.videoWidth > 0;
     if (!clip) {
       ctx.fillStyle = "#000000";
-      ctx.fillRect(0, 0, W, HEADER_H);
-      const g = ctx.createLinearGradient(0, HEADER_H, 0, H);
+      ctx.fillRect(0, 0, W, headerHeight);
+      const g = ctx.createLinearGradient(0, headerHeight, 0, H);
       g.addColorStop(0, "#1a1a24");
       g.addColorStop(1, "#0b0b0f");
       ctx.fillStyle = g;
-      ctx.fillRect(0, HEADER_H, W, H - HEADER_H);
+      ctx.fillRect(0, headerHeight, W, H - headerHeight);
       if (overlay) ctx.drawImage(overlay.canvas, 0, 0);
       return;
     }
-    drawFrame(ctx, ready ? v : null, ready ? v!.videoWidth : 0, ready ? v!.videoHeight : 0, rect, overlay?.canvas ?? null, 18);
-  }, [clip, overlay, rect]);
+    drawFrame(
+      ctx,
+      ready ? v : null,
+      ready ? v!.videoWidth : 0,
+      ready ? v!.videoHeight : 0,
+      rect,
+      overlay?.canvas ?? null,
+      18,
+      headerHeight,
+    );
+  }, [clip, overlay, rect, headerHeight]);
 
   // Redraw whenever the text, layout or clip changes.
   useEffect(() => {
@@ -156,6 +182,51 @@ export default function Preview({ title, clips, countdownReveal = false, subscri
     setIndex(Math.max(0, Math.min(clips.length - 1, to)));
   };
 
+  // Interactive drag-to-pan and wheel-to-zoom directly on the phone canvas
+  const dragRef = useRef<{ startX: number; startY: number; origX: number; origY: number; moved: boolean } | null>(null);
+
+  const onCanvasPointerDown = (e: PointerEvent<HTMLCanvasElement>) => {
+    if (!clip) return;
+    e.currentTarget.setPointerCapture(e.pointerId);
+    dragRef.current = {
+      startX: e.clientX,
+      startY: e.clientY,
+      origX: clip.offsetX,
+      origY: clip.offsetY,
+      moved: false,
+    };
+  };
+
+  const onCanvasPointerMove = (e: PointerEvent<HTMLCanvasElement>) => {
+    const d = dragRef.current;
+    if (!d || !clip || !canvasRef.current) return;
+    const bounds = canvasRef.current.getBoundingClientRect();
+    const dxPx = e.clientX - d.startX;
+    const dyPx = e.clientY - d.startY;
+    if (Math.abs(dxPx) > 3 || Math.abs(dyPx) > 3) d.moved = true;
+    if (!d.moved) return;
+    const dx = Math.round((dxPx / bounds.width) * W);
+    const dy = Math.round((dyPx / bounds.height) * H);
+    onClipTransform(clip.id, {
+      offsetX: Math.max(-480, Math.min(480, d.origX + dx)),
+      offsetY: Math.max(-600, Math.min(600, d.origY + dy)),
+    });
+  };
+
+  const onCanvasPointerUp = () => {
+    const d = dragRef.current;
+    dragRef.current = null;
+    if (d && !d.moved) togglePlay();
+  };
+
+  const onCanvasWheel = (e: WheelEvent<HTMLCanvasElement>) => {
+    if (!clip) return;
+    e.preventDefault();
+    const delta = e.deltaY < 0 ? 0.06 : -0.06;
+    const next = Math.max(0.5, Math.min(2.4, +(clip.scale + delta).toFixed(2)));
+    onClipTransform(clip.id, { scale: next });
+  };
+
   return (
     <section className="preview" aria-label="Live preview">
       <div className="preview-head">
@@ -164,7 +235,17 @@ export default function Preview({ title, clips, countdownReveal = false, subscri
       </div>
 
       <div className="phone">
-        <canvas ref={canvasRef} width={W * SCALE} height={H * SCALE} className="preview-canvas" onClick={togglePlay} />
+        <canvas
+          ref={canvasRef}
+          width={W * SCALE}
+          height={H * SCALE}
+          className="preview-canvas"
+          title={clip ? "Drag to move video · Scroll to zoom · Click to play/pause" : undefined}
+          onPointerDown={onCanvasPointerDown}
+          onPointerMove={onCanvasPointerMove}
+          onPointerUp={onCanvasPointerUp}
+          onWheel={onCanvasWheel}
+        />
         {!clips.length && (
           <div className="preview-empty">
             <p>Upload or paste a link to see it here.</p>
@@ -225,6 +306,28 @@ export default function Preview({ title, clips, countdownReveal = false, subscri
           })}
         </div>
       )}
+      <div className="header-slider-box">
+        <div className="transform-head">
+          <span>Top Bar Height <b>{headerHeight === 0 ? "Hidden (0px)" : `${headerHeight}px`}</b></span>
+          {headerHeight !== HEADER_H && (
+            <button type="button" className="link-btn" onClick={() => onHeaderHeight(HEADER_H)}>
+              Reset
+            </button>
+          )}
+        </div>
+        <input
+          type="range"
+          min={0}
+          max={560}
+          step={10}
+          value={headerHeight}
+          onChange={(e) => onHeaderHeight(parseInt(e.target.value, 10))}
+          aria-label="Top black header bar height"
+        />
+        {clip && (
+          <p className="drag-hint">Tip: Drag directly on the video to move it, or scroll to zoom.</p>
+        )}
+      </div>
     </section>
   );
 }

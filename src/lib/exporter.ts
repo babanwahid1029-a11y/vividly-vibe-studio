@@ -9,6 +9,9 @@ export interface ExportClip {
   file: File;
   text: string;
   subtitle?: string;
+  scale?: number;
+  offsetX?: number;
+  offsetY?: number;
   width: number;
   height: number;
   duration: number;
@@ -123,6 +126,7 @@ function friendlyError(err: unknown, clipNo: number | null, tail: string): Error
 }
 
 export interface ExportOptions {
+  headerHeight?: number;
   countdownReveal?: boolean;
   subscribeCta?: boolean;
 }
@@ -199,28 +203,36 @@ export async function exportVideo(
       }
       if (!(duration > 0)) throw new Error(`Could not read the duration of "${clip.file.name}".`);
 
+      const headerH = Math.max(0, Math.min(560, Math.round(options.headerHeight ?? HEADER_H)));
       // Text overlay, rendered with the same code as the preview.
       const overlay = renderOverlay({
         title,
         items: clips.map((c) => c.text),
         activeIndex: i,
         subtitle: clip.subtitle || "",
+        headerHeight: headerH,
         countdownReveal: options.countdownReveal ?? false,
         subscribeCta: options.subscribeCta ?? true,
       });
-      const rect = layoutVideo(probe.width, probe.height);
+      const rect = layoutVideo(probe.width, probe.height, headerH, {
+        scale: clip.scale ?? 1,
+        offsetX: clip.offsetX ?? 0,
+        offsetY: clip.offsetY ?? 0,
+      });
       const ovPath = `/overlay${i}.png`;
       await ff.writeFile(ovPath, await canvasToPng(overlay.canvas));
 
-      const areaH = H - HEADER_H;
+      const d = duration.toFixed(3);
+      // Universal overlay-based composition handles arbitrary zoom (0.4x..2.6x) and X/Y pan cleanly.
       const video =
         rect.mode === "fit"
           ? `[0:v]split=2[bgsrc][fgsrc];` +
             `[bgsrc]scale=108:192:force_original_aspect_ratio=increase,crop=108:192,boxblur=4:2,scale=${W}:${H},colorchannelmixer=rr=0.55:gg=0.55:bb=0.55,setsar=1[bg];` +
             `[fgsrc]scale=${rect.w}:${rect.h},setsar=1[fg];` +
-            `[bg][fg]overlay=${rect.x}:${rect.y}[base]`
-          : `[0:v]scale=${rect.w}:${rect.h},crop=${W}:${areaH}:${-rect.x}:${HEADER_H - rect.y},pad=${W}:${H}:0:${HEADER_H}:black,setsar=1[base]`;
-      const d = duration.toFixed(3);
+            `[bg][fg]overlay=${rect.x}:${rect.y}:shortest=1[base]`
+          : `color=c=black:s=${W}x${H}:r=30:d=${d}[bg];` +
+            `[0:v]scale=${rect.w}:${rect.h},setsar=1[fg];` +
+            `[bg][fg]overlay=${rect.x}:${rect.y}:shortest=1[base]`;
       const audio = probe.hasAudio
         ? `[0:a:0]aresample=44100,aformat=sample_fmts=fltp:channel_layouts=stereo,apad=whole_dur=${d},atrim=0:${d}[a]`
         : `anullsrc=r=44100:cl=stereo,atrim=0:${d}[a]`;

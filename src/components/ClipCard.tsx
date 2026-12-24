@@ -13,11 +13,24 @@ interface Props {
   onImportUrl: (url: string) => Promise<void>;
   onText: (text: string) => void;
   onSubtitle: (subtitle: string) => void;
+  onTransform: (patch: { scale?: number; offsetX?: number; offsetY?: number }) => void;
   onRemove: () => void;
   registerRef: (el: HTMLElement | null) => void;
 }
 
-export default function ClipCard({ clip, index, rank, canRemove, onFiles, onImportUrl, onText, onSubtitle, onRemove, registerRef }: Props) {
+export default function ClipCard({
+  clip,
+  index,
+  rank,
+  canRemove,
+  onFiles,
+  onImportUrl,
+  onText,
+  onSubtitle,
+  onTransform,
+  onRemove,
+  registerRef,
+}: Props) {
   const inputRef = useRef<HTMLInputElement>(null);
   const [dragging, setDragging] = useState(false);
   const [linkUrl, setLinkUrl] = useState("");
@@ -111,6 +124,55 @@ export default function ClipCard({ clip, index, rank, canRemove, onFiles, onImpo
               {clip.width ? ` · ${clip.width}×${clip.height}` : ""}
             </span>
             <button type="button" className="link-btn" onClick={() => inputRef.current?.click()}>Replace</button>
+          </div>
+          <div className="transform-panel" aria-label={`Scale and position for video ${index + 1}`}>
+            <div className="transform-head">
+              <span>Scale &amp; Position</span>
+              {(clip.scale !== 1 || clip.offsetX !== 0 || clip.offsetY !== 0) && (
+                <button
+                  type="button"
+                  className="link-btn"
+                  onClick={() => onTransform({ scale: 1, offsetX: 0, offsetY: 0 })}
+                >
+                  Reset frame
+                </button>
+              )}
+            </div>
+            <div className="transform-sliders">
+              <label className="t-slider">
+                <span>Zoom <b>{Math.round(clip.scale * 100)}%</b></span>
+                <input
+                  type="range"
+                  min={0.5}
+                  max={2.4}
+                  step={0.02}
+                  value={clip.scale}
+                  onChange={(e) => onTransform({ scale: parseFloat(e.target.value) })}
+                />
+              </label>
+              <label className="t-slider">
+                <span>Up / Down <b>{clip.offsetY > 0 ? `+${clip.offsetY}` : clip.offsetY}px</b></span>
+                <input
+                  type="range"
+                  min={-600}
+                  max={600}
+                  step={4}
+                  value={clip.offsetY}
+                  onChange={(e) => onTransform({ offsetY: parseInt(e.target.value, 10) })}
+                />
+              </label>
+              <label className="t-slider">
+                <span>Left / Right <b>{clip.offsetX > 0 ? `+${clip.offsetX}` : clip.offsetX}px</b></span>
+                <input
+                  type="range"
+                  min={-480}
+                  max={480}
+                  step={4}
+                  value={clip.offsetX}
+                  onChange={(e) => onTransform({ offsetX: parseInt(e.target.value, 10) })}
+                />
+              </label>
+            </div>
           </div>
         </div>
       ) : (

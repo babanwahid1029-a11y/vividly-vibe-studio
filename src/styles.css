@@ -1915,3 +1915,80 @@ button:disabled {
     grid-template-columns: minmax(0, 1fr);
   }
 }
+
+/* ---------- Free Scale, Pan & Top Bar Height Controls ---------- */
+.transform-panel {
+  padding: 12px 14px;
+  border-top: 1px solid var(--line);
+  background: rgba(15, 15, 22, 0.92);
+}
+
+.transform-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  margin-bottom: 8px;
+  font-size: 12px;
+  font-weight: 800;
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
+  color: var(--muted);
+}
+
+.transform-head b {
+  color: var(--accent);
+  font-variant-numeric: tabular-nums;
+}
+
+.transform-sliders {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 10px 14px;
+}
+
+.t-slider {
+  display: flex;
+  flex-direction: column;
+  gap: 5px;
+  font-size: 12px;
+  font-weight: 700;
+  color: var(--muted);
+}
+
+.t-slider span {
+  display: flex;
+  justify-content: space-between;
+  gap: 6px;
+}
+
+.t-slider b {
+  color: var(--text);
+  font-variant-numeric: tabular-nums;
+}
+
+.t-slider input[type="range"],
+.header-slider-box input[type="range"] {
+  width: 100%;
+  accent-color: var(--accent);
+  cursor: pointer;
+}
+
+.header-slider-box {
+  margin-top: 14px;
+  padding-top: 12px;
+  border-top: 1px solid var(--line);
+}
+
+.drag-hint {
+  margin: 6px 0 0;
+  color: var(--faint);
+  font-size: 11.5px;
+  font-weight: 600;
+}
+
+@media (max-width: 680px) {
+  .transform-sliders {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}
