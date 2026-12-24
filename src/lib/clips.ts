@@ -1,3 +1,5 @@
+import { apiUrl } from "./autopilot";
+
 export interface Clip {
   id: string;
   file: File | null;
@@ -34,7 +36,7 @@ export function isVideoFile(f: File) {
 
 /** Downloads a YouTube Shorts, TikTok, or Instagram Reels link via the local server. */
 export async function fetchVideoFromUrl(url: string): Promise<{ file: File; title: string }> {
-  const res = await fetch("/api/fetch-video", {
+  const res = await fetch(apiUrl("/api/fetch-video"), {
     method: "POST",
     headers: { "Content-Type": "application/json" },
     body: JSON.stringify({ url: url.trim() }),

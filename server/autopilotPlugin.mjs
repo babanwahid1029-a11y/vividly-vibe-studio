@@ -255,6 +255,7 @@ async function executeFullAutopilotJob(job, payload = {}) {
       blockedCopyrightIds: history.blockedCopyrightIds,
       copyrightGuard,
       watermark,
+      customHashtags: payload.customHashtags ?? config.customHashtags ?? "",
       onProgress: ({ stage, progress }) => {
         job.progress = progress * 0.45;
         pushLog(job, stage);
@@ -272,6 +273,8 @@ async function executeFullAutopilotJob(job, payload = {}) {
       discovered.topic,
       ordered.map((c) => c.text),
       watermark,
+      payload.customHashtags ?? config.customHashtags ?? "",
+      config.youtubeChannelHandle ?? "@VividlyVibe-16",
     );
     recordUsedIds(ordered.map((c) => c.id));
 

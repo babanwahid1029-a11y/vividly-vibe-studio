@@ -93,9 +93,32 @@ function serveStatic(req, res) {
   createReadStream(target).pipe(res);
 }
 
+function setCorsHeaders(req, res) {
+  const origin = req.headers.origin;
+  if (origin) {
+    res.setHeader("Access-Control-Allow-Origin", origin);
+    res.setHeader("Vary", "Origin");
+  } else {
+    res.setHeader("Access-Control-Allow-Origin", "*");
+  }
+  res.setHeader("Access-Control-Allow-Methods", "GET, POST, OPTIONS");
+  res.setHeader("Access-Control-Allow-Headers", "Content-Type, X-Video-Filename");
+  res.setHeader("Access-Control-Allow-Private-Network", "true");
+  res.setHeader("Cross-Origin-Resource-Policy", "cross-origin");
+}
+
 const server = createServer((req, res) => {
   const originalUrl = req.url || "/";
   const pathOnly = originalUrl.split("?")[0];
+
+  if (pathOnly.startsWith("/api/")) {
+    setCorsHeaders(req, res);
+    if (req.method === "OPTIONS") {
+      res.statusCode = 204;
+      res.end();
+      return;
+    }
+  }
 
   for (const r of routes) {
     if (!r.prefix) continue;

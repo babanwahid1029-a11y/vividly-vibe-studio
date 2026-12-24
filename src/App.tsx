@@ -32,7 +32,7 @@ const slug = (s: string) =>
 export default function App() {
   const [view, setView] = useState<ViewMode>("studio");
   const [title, setTitle] = useState("");
-  const [manualHashtags, setManualHashtags] = useState("#viral #funny #fyp #ranking");
+  const [manualHashtags, setManualHashtags] = useState("#kurd #slemany #kurdistan #erbil #hawler #suli #suly #viral #funny #fyp #ranking");
   const [countdownReveal, setCountdownReveal] = useState(true);
   const [subscribeCta, setSubscribeCta] = useState(true);
   const [clips, setClips] = useState<Clip[]>(() => [emptyClip()]);

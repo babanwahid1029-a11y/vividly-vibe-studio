@@ -119,8 +119,28 @@ export interface BrandAssets {
   bannerUrl: string | null;
 }
 
+export function getApiBase(): string {
+  try {
+    const saved = localStorage.getItem("vividly_api_base");
+    if (saved) return saved.replace(/\/+$/, "");
+  } catch {
+    /* ignore */
+  }
+  // When opened on GitHub Pages (static hosting), route Autopilot API calls
+  // straight to the user's live 24/7 local Vividly Vibe server on port 5173!
+  if (typeof window !== "undefined" && !/^(localhost|127\.0\.0\.1)$/i.test(window.location.hostname)) {
+    return "http://localhost:5173";
+  }
+  return "";
+}
+
+export function apiUrl(path: string): string {
+  const base = getApiBase();
+  return `${base}${path.startsWith("/") ? path : `/${path}`}`;
+}
+
 async function apiJson<T>(url: string, init?: RequestInit): Promise<T> {
-  const res = await fetch(url, init);
+  const res = await fetch(apiUrl(url), init);
   const data = await res.json().catch(() => ({}));
   if (!res.ok) {
     throw new Error(data?.error || `Request failed (${res.status})`);
@@ -210,14 +230,14 @@ export async function pollJobUntilDone(
 }
 
 export async function fetchClipAsFile(item: DiscoveredClipItem): Promise<File> {
-  const res = await fetch(item.downloadUrl);
+  const res = await fetch(apiUrl(item.downloadUrl));
   if (!res.ok) throw new Error(`Could not load clip ${item.fileName}`);
   const blob = await res.blob();
   return new File([blob], item.fileName || "clip.mp4", { type: blob.type || "video/mp4" });
 }
 
 export async function saveExportedBlob(blob: Blob, fileName: string): Promise<{ fileName: string; url: string; size: number }> {
-  const res = await fetch("/api/exports/save", {
+  const res = await fetch(apiUrl("/api/exports/save"), {
     method: "POST",
     headers: {
       "Content-Type": "video/mp4",

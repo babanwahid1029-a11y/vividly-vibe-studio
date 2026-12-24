@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useState } from "react";
 import {
+  apiUrl,
   applyVividlyVibeBranding,
   connectStudioAccount,
   getAutopilotState,
@@ -42,9 +43,11 @@ export default function AutopilotPanel({ onNotify }: Props) {
   const [connecting, setConnecting] = useState<"youtube" | "tiktok" | null>(null);
   const [job, setJob] = useState<AutopilotJob | null>(null);
   const [saving, setSaving] = useState(false);
+  const [loadError, setLoadError] = useState<string | null>(null);
 
   const refreshState = useCallback(async () => {
     try {
+      setLoadError(null);
       const data = await getAutopilotState();
       setConfig(data.config);
       setRuns(data.history.runs);
@@ -59,7 +62,9 @@ export default function AutopilotPanel({ onNotify }: Props) {
         }
       }
     } catch (err) {
-      onNotify(err instanceof Error ? err.message : "Could not load Autopilot state.");
+      const msg = err instanceof Error ? err.message : "Could not connect to your 24/7 Autopilot server.";
+      setLoadError(msg);
+      onNotify(msg);
     }
   }, [onNotify]);
 
@@ -164,7 +169,25 @@ export default function AutopilotPanel({ onNotify }: Props) {
     return (
       <section className="autopilot-shell">
         <div className="ap-card">
-          <p className="ap-muted">Loading Autonomous Autopilot…</p>
+          {loadError ? (
+            <>
+              <h2 className="ap-heading">Connect to Your 24/7 Autopilot Server</h2>
+              <p className="ap-sub">
+                GitHub Pages hosts the website frontend, whilst your 24/7 Autopilot &amp; Studio Publisher runs on your PC at <code>http://localhost:5173</code>.
+              </p>
+              <p className="url-error" style={{ marginTop: 10 }}>{loadError}</p>
+              <div className="ap-actions">
+                <button type="button" className="ap-btn-gold" onClick={() => void refreshState()}>
+                  Retry Connection
+                </button>
+                <a className="ap-btn-outline" href="http://localhost:5173/" target="_blank" rel="noreferrer">
+                  Open Local Autopilot Studio (localhost:5173)
+                </a>
+              </div>
+            </>
+          ) : (
+            <p className="ap-muted">Loading Autonomous Autopilot…</p>
+          )}
         </div>
       </section>
     );
@@ -452,10 +475,10 @@ export default function AutopilotPanel({ onNotify }: Props) {
               <div className="brand-kit-grid">
                 {brand.logoUrl && (
                   <div className="brand-asset-box">
-                    <img src={brand.logoUrl} alt="Vividly Vibe Profile Logo" className="brand-logo-preview" />
+                    <img src={`${import.meta.env.BASE_URL}brand/vividly-vibe-logo.png`} alt="Vividly Vibe Profile Logo" className="brand-logo-preview" />
                     <div className="brand-asset-foot">
                       <span>Profile Picture</span>
-                      <a href={brand.logoUrl} download="vividly-vibe-logo.png" className="ap-hist-link">
+                      <a href={`${import.meta.env.BASE_URL}brand/vividly-vibe-logo.png`} download="vividly-vibe-logo.png" className="ap-hist-link">
                         PNG
                       </a>
                     </div>
@@ -463,10 +486,10 @@ export default function AutopilotPanel({ onNotify }: Props) {
                 )}
                 {brand.bannerUrl && (
                   <div className="brand-asset-box wide">
-                    <img src={brand.bannerUrl} alt="Vividly Vibe YouTube Channel Banner" className="brand-banner-preview" />
+                    <img src={`${import.meta.env.BASE_URL}brand/vividly-vibe-banner.png`} alt="Vividly Vibe YouTube Channel Banner" className="brand-banner-preview" />
                     <div className="brand-asset-foot">
                       <span>YouTube Cover Banner (2560×1440)</span>
-                      <a href={brand.bannerUrl} download="vividly-vibe-banner.png" className="ap-hist-link">
+                      <a href={`${import.meta.env.BASE_URL}brand/vividly-vibe-banner.png`} download="vividly-vibe-banner.png" className="ap-hist-link">
                         PNG
                       </a>
                     </div>
@@ -518,12 +541,12 @@ export default function AutopilotPanel({ onNotify }: Props) {
 
               {job.result?.exportUrl && (
                 <div className="ap-result-box">
-                  <video className="ap-result-video" src={job.result.exportUrl} controls playsInline />
+                  <video className="ap-result-video" src={apiUrl(job.result.exportUrl)} controls playsInline />
                   <div className="ap-result-meta">
                     <strong>{job.result.title}</strong>
                     <a
                       className="ap-btn-outline"
-                      href={job.result.exportUrl}
+                      href={apiUrl(job.result.exportUrl)}
                       download={job.result.exportFileName || "ranking-short.mp4"}
                     >
                       <DownloadIcon width={15} height={15} /> Save MP4
@@ -618,7 +641,7 @@ export default function AutopilotPanel({ onNotify }: Props) {
                         </span>
                       )}
                       {r.exportUrl && (
-                        <a className="ap-hist-link" href={r.exportUrl} download={r.exportFileName || "short.mp4"}>
+                        <a className="ap-hist-link" href={apiUrl(r.exportUrl)} download={r.exportFileName || "short.mp4"}>
                           MP4
                         </a>
                       )}

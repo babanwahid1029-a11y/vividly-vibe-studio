@@ -768,13 +768,18 @@ export function makeSocialMetadata(
   const topicTag = slugify(topic || title, "viral").replace(/-/g, "");
   const isAsmr = /\b(asmr|satisfying|slime|soap|crunch)\b/i.test(`${title} ${topic}`);
   const userTags = normalizeHashtags(customHashtags);
-  const baseTags = isAsmr
-    ? ["#asmr", "#satisfying", "#relaxing", "#ranking", `#${topicTag}`]
-    : ["#funny", "#ranking", "#funnymoments", "#trynottolaugh", "#shortsfeed", "#funnyvideo", `#${topicTag}`];
-  const ytTags = Array.from(new Set(["#shorts", ...userTags, ...baseTags])).slice(0, 8);
+  const baseYtTags = isAsmr
+    ? ["#ASMR", "#Satisfying", "#ASMRRanking", `#${topicTag}`]
+    : ["#FunnyRankings", "#ComedyRankings", "#FunnyFails", `#${topicTag}`];
+  // Include all custom hashtags alongside the optimal Shorts classification tags
+  const ytTags = Array.from(new Set(["#Shorts", ...userTags, ...baseYtTags])).slice(0, 14);
+  // TikTok Normal Video optimal mix: custom hashtags + FYP & comedy fail tags (NO #Shorts!)
+  const baseTtTags = isAsmr
+    ? ["#fyp", "#asmr", "#satisfying", "#oddlysatisfying", `#${topicTag}`]
+    : ["#fyp", "#foryou", "#funnyfails", "#fails", "#comedy", "#trynottolaugh"];
   const ttTags = Array.from(
-    new Set([...userTags, "#fyp", "#funny", "#ranking", "#funnymoments", "#trynottolaugh", "#comedy", `#${topicTag}`].filter((t) => !/^#shorts?$/i.test(t))),
-  ).slice(0, 8);
+    new Set([...userTags, ...baseTtTags].filter((t) => !/^#shorts?$/i.test(t))),
+  ).slice(0, 13);
 
   const listLines = captions
     .filter(Boolean)
@@ -782,8 +787,8 @@ export function makeSocialMetadata(
     .join("\n");
 
   const hookLine = isAsmr
-    ? `🎧 ${title} — which ASMR clip gave you the best tingles? Rate 1–5 in the comments! 👇`
-    : `🔥 ${title} — agree with #1 or was #2 funnier? Drop your vote in the comments, I'm hearting the best answers! 👇`;
+    ? `🎧 ${title} — #1 gave me instant goosebumps! Which clip was the most satisfying? Rate 1–5 below! 👇`
+    : `🔥 ${title} — 99% of people disagree on #1! Drop your #1 pick in the comments — I'm hearting the funniest replies! 👇`;
 
   const description = [
     hookLine,
@@ -797,8 +802,8 @@ export function makeSocialMetadata(
   const cleanBase = String(title || "").replace(/(^|\s)#shorts\b/gi, "").replace(/\s+/g, " ").trim();
   const ytTitle = `${cleanBase.slice(0, 92)} #Shorts`.trim();
   const tiktokCaption = isAsmr
-    ? `Turn sound up for #1 🎧 Follow @${cleanTikTokHandle} for daily ASMR & Part 2! Comment your favourite 👇 ${ttTags.join(" ")}`.slice(0, 220)
-    : `Wait for #1 😂 Follow @${cleanTikTokHandle} for Part 2 & daily funny rankings! Comment your #1 👇 ${ttTags.join(" ")}`.slice(0, 220);
+    ? `Turn sound UP for #1 🎧 Follow @${cleanTikTokHandle} for Part 2! Which one won? 👇 ${ttTags.join(" ")}`.slice(0, 220)
+    : `Wait until you see #1 😂 Follow @${cleanTikTokHandle} for Part 2! Agree or disagree? 👇 ${ttTags.join(" ")}`.slice(0, 220);
 
   return {
     youtubeTitle: ytTitle,
