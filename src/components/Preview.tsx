@@ -274,21 +274,25 @@ export default function Preview({
       </div>
 
       <div className="transport">
-        <button type="button" className="icon-btn" onClick={() => jump(i - 1)} disabled={i === 0} aria-label="Previous clip">
-          <PrevIcon />
-        </button>
+        {showRanking && (
+          <button type="button" className="icon-btn" onClick={() => jump(i - 1)} disabled={i === 0} aria-label="Previous clip">
+            <PrevIcon />
+          </button>
+        )}
         <button type="button" className="icon-btn play-btn" onClick={togglePlay} disabled={!clips.length} aria-label={playing ? "Pause" : "Play"}>
           {playing ? <PauseIcon /> : <PlayIcon />}
         </button>
-        <button type="button" className="icon-btn" onClick={() => jump(i + 1)} disabled={i >= clips.length - 1} aria-label="Next clip">
-          <NextIcon />
-        </button>
+        {showRanking && (
+          <button type="button" className="icon-btn" onClick={() => jump(i + 1)} disabled={i >= clips.length - 1} aria-label="Next clip">
+            <NextIcon />
+          </button>
+        )}
         <span className="time">
-          {clips.length ? `${i + 1} of ${clips.length}` : "No clips"} · {formatTime(elapsed)} / {formatTime(total)}
+          {showRanking ? (clips.length ? `${i + 1} of ${clips.length}` : "No clips") : clips.length ? "Full video" : "No video"} · {formatTime(elapsed)} / {formatTime(total)}
         </span>
       </div>
 
-      {clips.length > 0 && (
+      {showRanking && clips.length > 0 && (
         <div className="segments" role="tablist" aria-label="Clips in order">
           {clips.map((c, k) => {
             const col = rankColour(k + 1);
