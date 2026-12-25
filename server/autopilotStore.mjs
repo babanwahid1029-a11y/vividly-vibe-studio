@@ -25,6 +25,10 @@ export const DEFAULT_CONFIG = {
     "https://www.youtube.com/@ItsRankVault/shorts",
     "https://www.youtube.com/@MrPurifiedWater/shorts",
     "https://www.youtube.com/@RankGodsss/shorts",
+    "https://www.tiktok.com/@theburntpeanut",
+    "https://www.tiktok.com/@adoseofthepeanut",
+    "https://www.tiktok.com/@burntpeanutanimated",
+    "https://www.tiktok.com/@thecozyclipss",
   ],
   referenceCreators: [
     "KIMPRO",

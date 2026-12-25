@@ -69,7 +69,7 @@ const THEMED_NICHES = [
     topic: "Best Guys Being Dudes Moments",
     title: "Ranking Best Guys Being Dudes Moments",
     kind: "funny",
-    mustMatch: ["guys being dudes", "dudes", "boys", "bros", "men", "homies"],
+    mustMatch: ["guys being dudes", "dudes", "bros", "homies"],
     queries: [
       "ytsearch35:guys being dudes funny moments shorts",
       "ytsearch30:best guys being dudes viral",
@@ -482,6 +482,43 @@ const THEMED_NICHES = [
       "#1 is the wildest science experiment ever filmed 🤯",
     ],
   },
+  // Inspired by chaotic gaming comedy & cozy clip references (@theburntpeanut, @thecozyclipss)
+  {
+    topic: "Funniest Gaming Voice Chat Moments",
+    title: "Ranking Funniest Gaming Voice Chat Moments",
+    kind: "funny",
+    mustMatch: ["gaming", "gamer", "voice chat", "proximity chat", "lobby", "tarkov", "fps", "warzone", "fortnite", "valorant", "game"],
+    queries: [
+      "ytsearch35:funniest proximity chat gaming moments shorts",
+      "ytsearch30:hilarious gaming voice chat fails viral",
+      "ytsearch25:funny fps gaming lobby moments shorts",
+    ],
+    subtitles: [
+      "Proximity chat really turns every match into pure comedy 😂",
+      "Wait for his teammate's reaction on the mic 💀",
+      "You cannot script gaming voice chat timing like this 😂",
+      "Instant regret the second he turned on his mic!",
+      "#1 is the funniest gaming voice chat clip ever 😂",
+    ],
+  },
+  {
+    topic: "Funniest Gaming Fails Ever",
+    title: "Ranking Funniest Gaming Fails Ever",
+    kind: "funny",
+    mustMatch: ["gaming", "gamer", "game", "fail", "clutch", "fps", "multiplayer", "streamer"],
+    queries: [
+      "ytsearch35:funniest gaming fails moments shorts",
+      "ytsearch30:hilarious video game fail moments viral",
+      "ytsearch25:funny multiplayer gaming fails shorts",
+    ],
+    subtitles: [
+      "He really sold the entire match in 2 seconds 😂",
+      "Zero aim, maximum confidence — peak gaming comedy 💀",
+      "Wait for the unexpected betrayal right at the end 😂",
+      "Controller definitely almost went through the wall!",
+      "#1 is the funniest gaming fail you'll see all week 😂",
+    ],
+  },
 ];
 
 // Copyright Guard heuristics: block commercial music, media studios, broadcast networks,
@@ -556,11 +593,12 @@ function resolveTheme(rawTopic) {
     return THEMED_NICHES[Math.floor(Math.random() * THEMED_NICHES.length)];
   }
   const lower = clean.toLowerCase();
-  const matched = THEMED_NICHES.find(
-    (t) =>
-      t.topic.toLowerCase() === lower ||
-      t.title.toLowerCase() === lower ||
-      t.mustMatch.some((kw) => lower.includes(kw)),
+  const exact = THEMED_NICHES.find(
+    (t) => t.topic.toLowerCase() === lower || t.title.toLowerCase() === lower,
+  );
+  if (exact) return exact;
+  const matched = THEMED_NICHES.find((t) =>
+    t.mustMatch.some((kw) => new RegExp(`\\b${kw.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")}\\b`, "i").test(lower)),
   );
   if (matched) return matched;
 
@@ -800,10 +838,12 @@ export function makeSocialMetadata(
     .join("\n");
 
   const cleanBase = String(title || "").replace(/(^|\s)#shorts\b/gi, "").replace(/\s+/g, " ").trim();
-  const ytTitle = `${cleanBase.slice(0, 92)} #Shorts`.trim();
+  const titleTags = Array.from(new Set(["#Shorts", ...userTags.slice(0, 3)])).join(" ");
+  const maxBaseLen = Math.max(20, 99 - titleTags.length);
+  const ytTitle = `${cleanBase.slice(0, maxBaseLen).trim()} ${titleTags}`.trim();
   const tiktokCaption = isAsmr
-    ? `Turn sound UP for #1 🎧 Follow @${cleanTikTokHandle} for Part 2! Which one won? 👇 ${ttTags.join(" ")}`.slice(0, 220)
-    : `Wait until you see #1 😂 Follow @${cleanTikTokHandle} for Part 2! Agree or disagree? 👇 ${ttTags.join(" ")}`.slice(0, 220);
+    ? `Turn sound UP for #1 🎧 Follow @${cleanTikTokHandle} for Part 2! Which one won? 👇 ${ttTags.join(" ")}`.slice(0, 400)
+    : `Wait until you see #1 😂 Follow @${cleanTikTokHandle} for Part 2! Agree or disagree? 👇 ${ttTags.join(" ")}`.slice(0, 400);
 
   return {
     youtubeTitle: ytTitle,
