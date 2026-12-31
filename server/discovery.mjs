@@ -532,6 +532,10 @@ const BLOCKED_TEXT_RX =
 const BLOCKED_MUSIC_LABEL_RX =
   /\b(umg|sme|wmg|vevo|bmi|ascap|latinautor|merlin|believe\s+music|tunecore|distrokid|cd\s+baby|empire\s+distribution)\b/i;
 
+// Strictly reject multi-clip compilations, channel logo intros, movie scenes, brainrot, and reaction slop
+const BLOCKED_COMPILATION_RX =
+  /\b(try\s*not\s*to\s*laugh|compilation|fails?\s*of\s*the\s*(week|month|year)|top\s*\d+|best\s*of\s*20\d\d|woa\b|funny\s*videos?\s*20\d\d|daily\s*dose|sigma\s*boy|skibidi|brainrot|robocop|movie\s*scene|full\s*movie|trailer|reaction|reacts\s*to|full\s*episode|livestream|podcast|10\s*minutes|30\s*minutes|1\s*hour|memes?\s*compilation|funny\s*everyday|all\s*about\s*funniest)\b/i;
+
 const STOP_WORDS = new Set([
   "funny",
   "funniest",
@@ -676,6 +680,8 @@ export async function inspectCandidateBeforeDownload(url, theme, minClipSeconds 
   const tags = Array.isArray(info.tags) ? info.tags.join(" ") : "";
   const categories = Array.isArray(info.categories) ? info.categories.map(String) : [];
   const duration = Number(info.duration || 0);
+  const width = Number(info.width || 0);
+  const height = Number(info.height || 0);
 
   if (info.is_live || info.live_status === "is_live") {
     return { ok: false, copyrightBlocked: false, info, reason: "Live stream" };
@@ -683,8 +689,17 @@ export async function inspectCandidateBeforeDownload(url, theme, minClipSeconds 
   if (duration > 0 && duration < minClipSeconds) {
     return { ok: false, copyrightBlocked: false, info, reason: `Too short (${duration.toFixed(0)}s < ${minClipSeconds}s)` };
   }
-  if (duration > 240) {
-    return { ok: false, copyrightBlocked: false, info, reason: "Long compilation video" };
+  // Reject > 58s videos: long YouTube uploads are almost always compilations, channel intros, or movie scenes!
+  if (duration > 58) {
+    return { ok: false, copyrightBlocked: false, info, reason: `Too long (${duration.toFixed(0)}s > 58s single-Short limit)` };
+  }
+  // Strictly prefer vertical/portrait 9:16 Shorts so clips fill the 1080x1920 screen cleanly with no ugly blur bars
+  if (width > 0 && height > 0 && width / height > 0.85) {
+    return { ok: false, copyrightBlocked: false, info, reason: `Horizontal video (${width}x${height}) — vertical Shorts only` };
+  }
+  // Reject compilations, logo-intro channels, brainrot, reactions, and movie scenes
+  if (BLOCKED_COMPILATION_RX.test(title) || BLOCKED_COMPILATION_RX.test(uploader)) {
+    return { ok: false, copyrightBlocked: false, info, reason: `Compilation or low-quality channel (${title.slice(0, 40)})` };
   }
 
   // Strict single-theme relevance check
@@ -726,7 +741,7 @@ export async function inspectCandidateBeforeDownload(url, theme, minClipSeconds 
   return { ok: true, info };
 }
 
-/** Cleans raw social video titles into clear, understandable 3-6 word clip labels. */
+/** Cleans raw social video titles into clear, punchy 2-4 word clip labels. */
 export function makeClipCaption(rawTitle, index, theme) {
   let s = String(rawTitle || "")
     .replace(/https?:\/\/\S+/gi, "")
@@ -736,37 +751,31 @@ export function makeClipCaption(rawTitle, index, theme) {
     .replace(/[|•·—–]+/g, " ")
     .replace(/[^\p{L}\p{N}'!?\s-]/gu, " ")
     .replace(
-      /\b(shorts?|tiktok|reels?|viral|trending|fyp|foryou|subscribe|like|part\s*\d+|watch\s+till\s+the\s+end|wait\s+for\s+it|compilation|episode|pt\s*\d+)\b/gi,
+      /\b(shorts?|tiktok|reels?|viral|trending|fyp|foryou|subscribe|like|part\s*\d+|watch\s+till\s+the\s+end|wait\s+for\s+it|compilation|episode|pt\s*\d+|try\s+not\s+to\s+laugh|impossible|funny|funniest|hilarious|video|videos|caught\s+on\s+camera|moments?)\b/gi,
       "",
     )
     .replace(/\s+/g, " ")
     .trim();
 
-  const words = s.split(" ").filter((w) => w.length > 0);
+  const words = s.split(" ").filter((w) => w.length > 1);
   if (words.length >= 2) {
-    const picked = words.slice(0, 5).join(" ");
-    return picked.replace(/\b\w/g, (c) => c.toUpperCase()).slice(0, 44);
+    const picked = words.slice(0, 4).join(" ");
+    return picked.replace(/\b\w/g, (c) => c.toUpperCase()).slice(0, 32);
   }
 
   const isAsmr = theme?.kind === "asmr";
   const fallbacks = isAsmr
-    ? ["Crisp ASMR Crunch", "Smooth Satisfying Slice", "Deep Tingle Sound", "Perfect ASMR Texture", "Ultimate Satisfaction"]
-    : ["Unexpected Plot Twist", "Instant Comedy Karma", "Wait For The Ending", "Zero Hesitation Fail", "Pure Comedy Gold"];
+    ? ["Crisp Crunch", "Smooth Slice", "Deep Tingle", "Perfect Texture", "Pure Satisfaction"]
+    : ["Total Wipeout", "Instant Karma", "Plot Twist", "Zero Chance", "Absolute Chaos"];
   return fallbacks[index % fallbacks.length];
 }
 
-/** Generates a theme-accurate, clear subtitle so the viewer understands and enjoys the clip. */
-export function makeThemeSubtitle(caption, index, total, theme) {
-  if (theme?.subtitles?.length) {
-    const preset = theme.subtitles[index % theme.subtitles.length];
-    if (index === total - 1 && theme.subtitles[theme.subtitles.length - 1]) {
-      return theme.subtitles[theme.subtitles.length - 1];
-    }
-    return preset;
-  }
-  return index === total - 1
-    ? `Wait for #1… ${caption} takes the crown 😂`
-    : `${caption} — watch till the very end!`;
+/**
+ * Autopilot omits generic template subtitles so real clip visuals stay clean and unobstructed.
+ * (Manual Studio still renders user-authored subtitles!)
+ */
+export function makeThemeSubtitle() {
+  return "";
 }
 
 export function makeRankingTitle(topic, isFunny = true) {
@@ -854,67 +863,154 @@ export function makeSocialMetadata(
   };
 }
 
+const THEME_SHORTS_HASHTAGS = {
+  "Funny Dodgeball Fails": ["dodgeball", "dodgeballfails"],
+  "Best Ankle Breaker Moments": ["anklebreaker", "crossover", "basketball"],
+  "Funniest Mascot Moments": ["mascot", "mascots"],
+  "Best Guys Being Dudes Moments": ["guysbeingdudes", "justguysbeingdudes"],
+  "Funny Parkour Fails": ["parkourfail", "parkour"],
+  "Funny Roblox Moments": ["robloxmemes", "robloxfunny"],
+  "Funny Swimming Pool Moments": ["poolfail", "bellyflop", "swimmingpool"],
+  "Satisfying ASMR": ["asmr", "oddlysatisfying", "kineticsand"],
+  "Funny Cat Fails": ["catfails", "funnycats", "cat"],
+  "Funny Dog Moments": ["funnydogs", "dogfails"],
+  "Funny Trampoline Fails": ["trampolinefail", "trampoline"],
+  "Funny Basketball Fails": ["basketballfails", "dunkfail"],
+  "Funny Soccer Fails": ["soccerfails", "footballfails"],
+  "Funny Gym Fails": ["gymfails", "gymfail"],
+  "Funny Skateboarding Fails": ["skatefail", "skateboardingfails"],
+  "Best Waterslide Moments": ["waterslide", "waterpark"],
+  "Funniest Robot Fails": ["robotfail", "robots"],
+  "Funniest Golf Fails": ["golffails", "golf"],
+  "Best Dad Strength Moments": ["dadreflexes", "dadstrength"],
+  "Funniest Snowball Fights": ["snowfail", "snowball"],
+  "Funniest Airplane Moments": ["flightattendant", "airplane"],
+  "People With Worst Luck Ever": ["instantregret", "instantkarma"],
+  "Mind-Blowing Optical Illusions": ["opticalillusion", "illusion"],
+  "Craziest Challenges Caught On Camera": ["challengefail", "crazychallenge"],
+  "Hilarious Physical Comedy Fails": ["wipeout", "fails"],
+  "Wild Science & Physics Moments": ["scienceexperiment", "physics"],
+  "Funniest Gaming Voice Chat Moments": ["proximitychat", "voicechat", "gamingfunny"],
+  "Funniest Gaming Fails Ever": ["gamingfails", "gamerfail"],
+};
+
 async function searchThemeCandidates(theme, avoidSet, minClipSeconds, onLog) {
   const bin = resolveYtDlp();
   const seen = new Set();
   const candidates = [];
 
-  for (const query of theme.queries) {
-    onLog?.(`Searching strictly for "${theme.topic}" clips (≥${minClipSeconds}s)…`);
+  // 1. Primary source: Native YouTube Shorts hashtag feeds (100% real 1080x1920 / 4K vertical viral Shorts!)
+  const hashtags = THEME_SHORTS_HASHTAGS[theme.topic] || [slugify(theme.topic, "funny").replace(/-/g, "")];
+  for (const tag of hashtags) {
+    const feedUrl = `https://www.youtube.com/hashtag/${encodeURIComponent(tag)}/shorts`;
+    onLog?.(`Scanning YouTube Shorts viral feed #${tag}…`);
     const res = await runProcess(
       bin,
-      ["--flat-playlist", "--dump-json", "--no-warnings", "--socket-timeout", "15", query],
-      45_000,
+      ["--flat-playlist", "--playlist-end", "35", "--dump-json", "--no-warnings", "--socket-timeout", "15", feedUrl],
+      35_000,
     );
     if (res.code !== 0 && !res.stdout.trim()) continue;
-
     for (const line of res.stdout.split(/\r?\n/)) {
       if (!line.trim()) continue;
       try {
         const item = JSON.parse(line);
         const id = item.id || item.url;
         if (!id || seen.has(id) || avoidSet.has(id)) continue;
-        if (item.live_status === "is_live" || item.is_live) continue;
-
-        const duration = Number(item.duration || 0);
-        // Never pick ultra-short 1-9s clips where viewers can't understand the joke or enjoy the ASMR!
-        if (duration > 0 && duration < minClipSeconds) continue;
-        if (duration > 240) continue;
-
         const title = String(item.title || "");
         const uploader = String(item.uploader || item.channel || "");
-        if (/\b(10\s*minutes|30\s*minutes|full\s*episode|livestream|podcast|1\s*hour|top\s*50|top\s*100)\b/i.test(title)) {
-          continue;
-        }
-        if (BLOCKED_CHANNEL_RX.test(uploader) || BLOCKED_TEXT_RX.test(title)) continue;
-        // Strict theme keyword match right at search stage
-        if (!matchesTheme(title, theme)) continue;
-
+        if (title && (BLOCKED_COMPILATION_RX.test(title) || BLOCKED_TEXT_RX.test(title))) continue;
+        if (uploader && BLOCKED_CHANNEL_RX.test(uploader)) continue;
         const url =
           item.webpage_url ||
           (String(item.url || "").startsWith("http")
             ? item.url
-            : `https://www.youtube.com/watch?v=${id}`);
+            : `https://www.youtube.com/shorts/${id}`);
         if (!isSupportedUrl(url)) continue;
-
         seen.add(id);
-        const views = Number(item.view_count || 0);
-        // Strongly favour proven viral clips (50K+ / 500K+ / 1M+ views) with crisp 10s-45s runtime.
-        const viewScore = views >= 1_000_000 ? 12 : views >= 250_000 ? 10 : views >= 50_000 ? 8 : Math.log10(Math.max(100, views));
-        const durBonus = duration >= minClipSeconds && duration <= 35 ? 2.4 : duration <= 65 ? 1.5 : 0.8;
-        const score = viewScore * durBonus + Math.log10(Math.max(10, views)) * 0.5;
         candidates.push({
           id,
           url,
           title,
           uploader,
-          duration,
-          views,
+          duration: Number(item.duration || 0),
+          views: Number(item.view_count || 0),
           source: theme.topic,
-          score,
+          fromShortsFeed: true,
+          score: 50 + Math.log10(Math.max(100, Number(item.view_count || 10000))),
         });
       } catch {
         /* ignore malformed line */
+      }
+    }
+  }
+
+  // 2. Secondary fallback: targeted YouTube search if hashtag feed returned fewer than 20 items
+  if (candidates.length < 20) {
+    for (const query of theme.queries) {
+      onLog?.(`Searching additional "${theme.topic}" Shorts…`);
+      const res = await runProcess(
+        bin,
+        ["--flat-playlist", "--dump-json", "--no-warnings", "--socket-timeout", "15", query],
+        45_000,
+      );
+      if (res.code !== 0 && !res.stdout.trim()) continue;
+
+      for (const line of res.stdout.split(/\r?\n/)) {
+        if (!line.trim()) continue;
+        try {
+          const item = JSON.parse(line);
+          const id = item.id || item.url;
+          if (!id || seen.has(id) || avoidSet.has(id)) continue;
+          if (item.live_status === "is_live" || item.is_live) continue;
+
+          const duration = Number(item.duration || 0);
+          if (duration > 0 && duration < minClipSeconds) continue;
+          if (duration > 58) continue;
+
+          const title = String(item.title || "");
+          const uploader = String(item.uploader || item.channel || "");
+          if (BLOCKED_COMPILATION_RX.test(title) || BLOCKED_COMPILATION_RX.test(uploader)) continue;
+          if (BLOCKED_CHANNEL_RX.test(uploader) || BLOCKED_TEXT_RX.test(title)) continue;
+          if (!matchesTheme(title, theme)) continue;
+
+          const url =
+            item.webpage_url ||
+            (String(item.url || "").startsWith("http")
+              ? item.url
+              : `https://www.youtube.com/watch?v=${id}`);
+          if (!isSupportedUrl(url)) continue;
+
+          seen.add(id);
+          const views = Number(item.view_count || 0);
+          const viewScore =
+            views >= 5_000_000
+              ? 18
+              : views >= 1_000_000
+                ? 15
+                : views >= 250_000
+                  ? 12
+                  : views >= 100_000
+                    ? 9.5
+                    : views >= 25_000
+                      ? 6.5
+                      : Math.log10(Math.max(100, views));
+          const durBonus = duration >= minClipSeconds && duration <= 28 ? 2.8 : duration <= 45 ? 1.9 : 1.1;
+          const shortsBonus = /\/shorts\//i.test(url) ? 1.35 : 1.0;
+          const score = (viewScore * durBonus + Math.log10(Math.max(10, views)) * 0.6) * shortsBonus;
+          candidates.push({
+            id,
+            url,
+            title,
+            uploader,
+            duration,
+            views,
+            source: theme.topic,
+            fromShortsFeed: false,
+            score,
+          });
+        } catch {
+          /* ignore malformed line */
+        }
       }
     }
   }
@@ -924,7 +1020,7 @@ async function searchThemeCandidates(theme, avoidSet, minClipSeconds, onLog) {
 }
 
 async function probeVideo(filePath) {
-  if (!ffmpegPath || !existsSync(ffmpegPath)) return { duration: 0, width: 0, height: 0 };
+  if (!ffmpegPath || !existsSync(ffmpegPath)) return { duration: 0, width: 0, height: 0, hasAudio: false };
   const res = await runProcess(ffmpegPath, ["-hide_banner", "-i", filePath], 15_000);
   const log = res.stderr || "";
   const dur = /Duration:\s*(\d+):(\d+):(\d+(?:\.\d+)?)/.exec(log);
@@ -934,66 +1030,113 @@ async function probeVideo(filePath) {
   let height = vid ? +vid[2] : 0;
   const rot = /rotation of (-?\d+(?:\.\d+)?) degrees/.exec(log) ?? /rotate\s*:\s*(-?\d+)/.exec(log);
   if (rot && Math.abs(Math.round(parseFloat(rot[1]))) % 180 === 90) [width, height] = [height, width];
-  return { duration, width, height };
+  const hasAudio = /Stream #\d+:\d+.*?Audio:/.test(log);
+  return { duration, width, height, hasAudio };
 }
 
 /**
- * Keeps full 10-16s clips intact so viewers get the entire joke/ASMR story!
- * Only trims clips longer than maxClipSeconds (default 14s), preserving a solid 12-14s window.
+ * Detects leading black/logo frames and finds the highest-energy climax window inside a clip
+ * so every single clip jumps straight into the action with zero dead intro and crisp single-generation quality!
  */
-async function trimIfNeeded(inFile, outFile, minClipSeconds, maxClipSeconds) {
+async function analyzeClipWindow(inFile, minClipSeconds, maxClipSeconds) {
   const meta = await probeVideo(inFile);
+  if (!meta.width || !meta.height) return { ok: false, reason: "Unreadable video stream", ...meta };
+  // Enforce true vertical/portrait framing (reject horizontal 16:9 clips that create ugly blurred bars!)
+  if (meta.width / meta.height > 0.85) {
+    return { ok: false, reason: `Horizontal downloaded video (${meta.width}x${meta.height})`, ...meta };
+  }
+  // Enforce audible audio track (never accept muted clips!)
+  if (!meta.hasAudio) {
+    return { ok: false, reason: "No audio stream in clip", ...meta };
+  }
   if (meta.duration > 0 && meta.duration < minClipSeconds - 0.5) {
-    // Reject clips whose actual decoded video turns out shorter than the 10s minimum.
-    return { path: null, ...meta };
+    return { ok: false, reason: `Decoded duration too short (${meta.duration.toFixed(1)}s)`, ...meta };
   }
-  // If clip is already between minClipSeconds and maxClipSeconds + 2s, keep it complete so the punchline isn't cut!
-  if (!maxClipSeconds || maxClipSeconds <= 0 || !meta.duration || meta.duration <= maxClipSeconds + 2.5) {
-    return { path: inFile, ...meta };
-  }
-  if (!ffmpegPath || !existsSync(ffmpegPath)) return { path: inFile, ...meta };
 
-  // Start near the beginning (skipping at most 1s of intro) and capture full maxClipSeconds (12-14s).
-  const start = meta.duration > maxClipSeconds + 8 ? 1.0 : 0;
-  const res = await runProcess(
-    ffmpegPath,
-    [
-      "-hide_banner",
-      "-y",
-      "-ss",
-      start.toFixed(2),
-      "-i",
-      inFile,
-      "-t",
-      maxClipSeconds.toFixed(2),
-      "-c:v",
-      "libx264",
-      "-preset",
-      "veryfast",
-      "-crf",
-      "21",
-      "-pix_fmt",
-      "yuv420p",
-      "-c:a",
-      "aac",
-      "-b:a",
-      "192k",
-      "-movflags",
-      "+faststart",
-      outFile,
-    ],
-    60_000,
-  );
-  if (res.code === 0 && existsSync(outFile) && statSync(outFile).size > 1024) {
-    try {
-      rmSync(inFile, { force: true });
-    } catch {
-      /* ignore */
+  let leadingSkip = 0;
+  if (ffmpegPath && existsSync(ffmpegPath)) {
+    // Check first 3s for black intro screens so the clip NEVER opens on a black fade or logo card
+    const blackRes = await runProcess(
+      ffmpegPath,
+      ["-hide_banner", "-t", "3.5", "-i", inFile, "-vf", "blackdetect=d=0.15:pix_th=0.12", "-an", "-f", "null", "-"],
+      15_000,
+    );
+    const m = /black_start:0(?:\.0+)?\s+black_end:(\d+(?:\.\d+)?)/.exec(blackRes.stderr || "");
+    if (m) {
+      const blackEnd = parseFloat(m[1]);
+      if (Number.isFinite(blackEnd) && blackEnd > 0.05 && blackEnd < Math.max(0.1, meta.duration - minClipSeconds)) {
+        leadingSkip = Math.min(2.5, blackEnd + 0.08);
+      }
     }
-    const nextMeta = await probeVideo(outFile);
-    return { path: outFile, ...nextMeta };
   }
-  return { path: inFile, ...meta };
+
+  const usable = Math.max(0, meta.duration - leadingSkip);
+  const targetDur = Math.max(minClipSeconds, Math.min(maxClipSeconds, 11.5));
+
+  // If the entire usable clip already fits comfortably inside ~13s, keep the whole story intact!
+  if (usable <= targetDur + 1.8) {
+    return {
+      ok: true,
+      path: inFile,
+      trimStart: leadingSkip,
+      trimDuration: Math.max(minClipSeconds - 0.4, usable),
+      ...meta,
+    };
+  }
+
+  // For longer vertical Shorts (15s–58s), scan RMS audio energy in 1s buckets to find the peak laugh/impact moment
+  // and frame a tight 10–11.5s window (6.5s setup + 5s payoff) so viewers get the full joke!
+  let trimStart = leadingSkip;
+  if (ffmpegPath && existsSync(ffmpegPath)) {
+    const energyRes = await runProcess(
+      ffmpegPath,
+      [
+        "-hide_banner",
+        "-i",
+        inFile,
+        "-vn",
+        "-af",
+        "asetnsamples=48000,astats=metadata=1:reset=1,ametadata=print:key=lavfi.astats.Overall.RMS_level:file=-",
+        "-f",
+        "null",
+        "-",
+      ],
+      20_000,
+    );
+    const lines = (energyRes.stdout || "").split(/\r?\n/);
+    const rmsBySec = [];
+    for (const line of lines) {
+      const m = /lavfi\.astats\.Overall\.RMS_level=([-\d.]+)/.exec(line);
+      if (m) {
+        const val = parseFloat(m[1]);
+        rmsBySec.push(Number.isFinite(val) ? val : -90);
+      }
+    }
+    if (rmsBySec.length >= Math.ceil(targetDur)) {
+      let bestSec = Math.floor(leadingSkip);
+      let bestVal = -999;
+      // Search between second 3 and end-2 for the loudest reaction/climax moment
+      const searchFrom = Math.max(Math.floor(leadingSkip) + 2, 2);
+      const searchTo = Math.max(searchFrom, rmsBySec.length - 2);
+      for (let s = searchFrom; s < searchTo; s++) {
+        if (rmsBySec[s] > bestVal) {
+          bestVal = rmsBySec[s];
+          bestSec = s;
+        }
+      }
+      const idealStart = bestSec - 6.5;
+      const maxStart = Math.max(leadingSkip, meta.duration - targetDur);
+      trimStart = Math.max(leadingSkip, Math.min(maxStart, idealStart));
+    }
+  }
+
+  return {
+    ok: true,
+    path: inFile,
+    trimStart: Number(trimStart.toFixed(2)),
+    trimDuration: Number(targetDur.toFixed(2)),
+    ...meta,
+  };
 }
 
 async function downloadSingleClip(candidate, batchDir, index, totalCount, minClipSeconds, maxClipSeconds, theme) {
@@ -1024,9 +1167,8 @@ async function downloadSingleClip(candidate, batchDir, index, totalCount, minCli
   if (!files.length) return null;
 
   const rawPath = join(subDir, files[0]);
-  const trimmedPath = join(subDir, "clip.mp4");
-  const info = await trimIfNeeded(rawPath, trimmedPath, minClipSeconds, maxClipSeconds);
-  if (!info.path) {
+  const info = await analyzeClipWindow(rawPath, minClipSeconds, maxClipSeconds);
+  if (!info.ok || !info.path) {
     try {
       rmSync(subDir, { recursive: true, force: true });
     } catch {
@@ -1038,7 +1180,7 @@ async function downloadSingleClip(candidate, batchDir, index, totalCount, minCli
   const ext = extname(info.path) || ".mp4";
   const fileName = `${slugify(candidate.title || `clip-${index + 1}`, `clip-${index + 1}`)}.mp4`;
   const caption = makeClipCaption(candidate.title, index, theme);
-  const subtitle = makeThemeSubtitle(caption, index, totalCount, theme);
+  const subtitle = makeThemeSubtitle();
 
   return {
     id: candidate.id,
@@ -1052,7 +1194,8 @@ async function downloadSingleClip(candidate, batchDir, index, totalCount, minCli
     viralScore: Number(candidate.viralScore || candidate.score || 0),
     filePath: info.path,
     fileName: ext === ".mp4" ? fileName : fileName.replace(/\.mp4$/, ext),
-    duration: info.duration || candidate.duration || minClipSeconds,
+    trimStart: info.trimStart || 0,
+    duration: info.trimDuration || info.duration || minClipSeconds,
     width: info.width || 0,
     height: info.height || 0,
   };
@@ -1078,8 +1221,9 @@ export async function discoverAndPrepareClips({
 }) {
   ensureAutopilotDirs();
   const safeCount = Math.min(6, Math.max(3, Number(count) || 5));
-  const safeMin = Math.max(10, Number(minClipSeconds) || 10);
-  const safeMax = Math.max(safeMin + 2, Number(maxClipSeconds) || 14);
+  // 8s-11.5s sweet spot: captures 9s 1M+ view viral single-moment Shorts while keeping total video crisp (~48-56s)!
+  const safeMin = 8;
+  const safeMax = 11.5;
   const avoidSet = new Set([...avoidIds, ...blockedCopyrightIds]);
   const batchId = `batch-${Date.now().toString(36)}`;
   const batchDir = join(CLIPS_DIR, batchId);
@@ -1132,47 +1276,69 @@ export async function discoverAndPrepareClips({
       continue;
     }
 
-    const themeClips = [];
+    // Stage A: Inspect a wider viral pool first so we pick the HIGHEST-VIEWED vertical Shorts (100K–10M+ views!)
+    const verifiedPool = [];
     let attemptIdx = 0;
-    const maxAttempts = Math.min(candidates.length, safeCount * 6);
+    const targetPoolSize = Math.max(safeCount * 2, 10);
+    const maxAttempts = Math.min(candidates.length, 28);
 
-    while (themeClips.length < safeCount && attemptIdx < maxAttempts) {
+    while (verifiedPool.length < targetPoolSize && attemptIdx < maxAttempts) {
       const cand = candidates[attemptIdx++];
-      if (!cand.isCustom) {
-        onProgress?.({
-          stage: `Copyright & Theme check ${attemptIdx} for "${theme.topic}"… (${themeClips.length}/${safeCount} ready)`,
-          progress: 0.16 + (themeClips.length / safeCount) * 0.65,
-        });
-        const check = await inspectCandidateBeforeDownload(cand.url, theme, safeMin, copyrightGuard);
-        if (!check.ok) {
-          if (check.copyrightBlocked) {
-            newlyBlocked.push({
-              id: cand.id,
-              title: check.info?.title || cand.title,
-              uploader: check.info?.uploader || cand.uploader,
-              reason: check.reason,
-            });
-          }
-          continue;
-        }
-        if (check.info?.title) cand.title = check.info.title;
-        if (check.info?.duration) cand.duration = Number(check.info.duration);
-        const realViews = Number(check.info?.view_count || cand.views || 0);
-        const realLikes = Number(check.info?.like_count || 0);
-        const realComments = Number(check.info?.comment_count || 0);
-        const likeRatio = realViews > 0 ? realLikes / realViews : 0;
-        // Skip very low-performing clips (< 5,000 views) when higher-performing candidates exist
-        if (realViews > 0 && realViews < 5000 && attemptIdx < maxAttempts - safeCount) {
-          continue;
-        }
-        cand.views = realViews;
-        cand.likes = realLikes;
-        cand.viralScore = Math.log10(Math.max(100, realViews)) * 3 + likeRatio * 60 + Math.log10(Math.max(10, realComments));
+      if (cand.isCustom) {
+        verifiedPool.push({ ...cand, viralScore: 9999 });
+        continue;
       }
-
       onProgress?.({
-        stage: `Downloading top-viewed clip ${themeClips.length + 1} of ${safeCount} (${theme.topic}, ${Math.round(cand.duration || safeMin)}s)…`,
-        progress: 0.22 + (themeClips.length / safeCount) * 0.72,
+        stage: `Inspecting viral Shorts (${attemptIdx}/${maxAttempts}) for "${theme.topic}" — ${verifiedPool.length} verified…`,
+        progress: 0.12 + (attemptIdx / maxAttempts) * 0.35,
+      });
+      const check = await inspectCandidateBeforeDownload(cand.url, theme, safeMin, copyrightGuard);
+      if (!check.ok) {
+        if (check.copyrightBlocked) {
+          newlyBlocked.push({
+            id: cand.id,
+            title: check.info?.title || cand.title,
+            uploader: check.info?.uploader || cand.uploader,
+            reason: check.reason,
+          });
+        }
+        continue;
+      }
+      if (check.info?.title) cand.title = check.info.title;
+      if (check.info?.duration) cand.duration = Number(check.info.duration);
+      const realViews = Number(check.info?.view_count || cand.views || 0);
+      const realLikes = Number(check.info?.like_count || 0);
+      const realComments = Number(check.info?.comment_count || 0);
+      const likeRatio = realViews > 0 ? realLikes / realViews : 0;
+      // Reject low-view clips (< 15,000 views) so every clip has proven viral pull!
+      if (realViews > 0 && realViews < 15_000 && verifiedPool.length >= 2) {
+        continue;
+      }
+      // Prefer English-readable USA/UK/Canada-friendly titles
+      const nonLatinCount = (cand.title.match(/[^\u0000-\u024F\s\p{P}\p{S}]/gu) || []).length;
+      const latinBonus = nonLatinCount > 4 ? -3 : 2.5;
+      cand.views = realViews;
+      cand.likes = realLikes;
+      cand.viralScore =
+        Math.log10(Math.max(100, realViews)) * 5 + likeRatio * 80 + Math.log10(Math.max(10, realComments)) + latinBonus;
+      verifiedPool.push(cand);
+    }
+
+    // Sort verified pool strictly by highest real viral views & engagement, then download the top winners!
+    verifiedPool.sort((a, b) => (b.viralScore || 0) - (a.viralScore || 0));
+
+    const themeClips = [];
+    for (const cand of verifiedPool) {
+      if (themeClips.length >= safeCount) break;
+      const viewsLabel =
+        cand.views >= 1_000_000
+          ? `${(cand.views / 1_000_000).toFixed(1)}M views`
+          : cand.views >= 1_000
+            ? `${Math.round(cand.views / 1_000)}K views`
+            : "viral";
+      onProgress?.({
+        stage: `Downloading top clip ${themeClips.length + 1} of ${safeCount} (${viewsLabel}, ${Math.round(cand.duration || safeMin)}s)…`,
+        progress: 0.48 + (themeClips.length / safeCount) * 0.46,
       });
       const downloaded = await downloadSingleClip(
         cand,

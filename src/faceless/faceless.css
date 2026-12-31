@@ -1,0 +1,58 @@
+@import "tailwindcss/theme.css" layer(theme);
+@import "tailwindcss/utilities.css" layer(utilities);
+
+.fs-root {
+  font-family: "Inter Variable", "Inter", system-ui, -apple-system, sans-serif;
+  background-color: #09090b;
+  color: #f4f4f5;
+  overflow-x: hidden;
+  min-height: calc(100vh - 64px);
+  -webkit-font-smoothing: antialiased;
+}
+
+.fs-root *,
+.fs-root *::before,
+.fs-root *::after {
+  box-sizing: border-box;
+}
+
+.fs-root button {
+  cursor: pointer;
+}
+
+.fs-root input,
+.fs-root textarea,
+.fs-root select {
+  font-family: inherit;
+}
+
+.fs-glass {
+  background: rgba(24, 24, 27, 0.72);
+  backdrop-filter: blur(18px);
+  -webkit-backdrop-filter: blur(18px);
+  border: 1px solid rgba(255, 255, 255, 0.08);
+}
+
+.fs-hero-glow {
+  background:
+    radial-gradient(60% 45% at 50% 0%, rgba(139, 92, 246, 0.28) 0%, rgba(217, 70, 239, 0.12) 42%, transparent 75%),
+    #09090b;
+}
+
+.fs-scrollbar::-webkit-scrollbar {
+  width: 6px;
+  height: 6px;
+}
+
+.fs-scrollbar::-webkit-scrollbar-track {
+  background: transparent;
+}
+
+.fs-scrollbar::-webkit-scrollbar-thumb {
+  background: rgba(161, 161, 170, 0.25);
+  border-radius: 999px;
+}
+
+.fs-scrollbar::-webkit-scrollbar-thumb:hover {
+  background: rgba(161, 161, 170, 0.45);
+}

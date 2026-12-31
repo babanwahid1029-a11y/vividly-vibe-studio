@@ -4,6 +4,7 @@ import Preview from "./components/Preview";
 import Modal from "./components/Modal";
 import AutopilotPanel from "./components/AutopilotPanel";
 import PublishModal from "./components/PublishModal";
+import FacelessStudio from "./faceless/FacelessStudio";
 import {
   AlertIcon,
   CheckIcon,
@@ -25,7 +26,7 @@ type ExportState =
   | { status: "done"; url: string; blob: Blob; fileName: string; size: number; publishTitle: string; publishHashtags: string; publishTexts: string[] }
   | { status: "error"; message: string };
 
-type ViewMode = "studio" | "full" | "autopilot";
+type ViewMode = "studio" | "full" | "autopilot" | "faceless";
 
 const DEFAULT_HASHTAGS = "#kurd #slemany #kurdistan #erbil #hawler #suli #suly #viral #funny #fyp #ranking";
 
@@ -348,12 +349,21 @@ export default function App() {
           >
             <SparklesIcon width={15} height={15} /> Autopilot &amp; Publish
           </button>
+          <button
+            type="button"
+            className={`mode-tab${view === "faceless" ? " is-active" : ""}`}
+            onClick={() => setView("faceless")}
+          >
+            <SparklesIcon width={15} height={15} /> FacelessStudio
+          </button>
         </nav>
 
         <span className="topbar-note">Everything stays on your computer</span>
       </header>
 
-      {view === "autopilot" ? (
+      {view === "faceless" ? (
+        <FacelessStudio onNotify={setNotice} />
+      ) : view === "autopilot" ? (
         <main className="autopilot-main">
           <AutopilotPanel onNotify={setNotice} />
         </main>

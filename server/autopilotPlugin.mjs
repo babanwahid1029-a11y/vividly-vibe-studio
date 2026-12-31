@@ -333,6 +333,7 @@ async function executeFullAutopilotJob(job, payload = {}) {
       exportUrl: runRecord.exportUrl,
       exportSize: rendered.size,
       clipCount: ordered.length,
+      qa: rendered.qa || null,
       publishResults,
     };
 

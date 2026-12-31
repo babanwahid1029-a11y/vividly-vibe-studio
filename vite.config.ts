@@ -1,5 +1,6 @@
 import { defineConfig } from "vite";
 import react from "@vitejs/plugin-react";
+import tailwindcss from "@tailwindcss/vite";
 import { fetchVideoPlugin } from "./server/fetchVideoPlugin.mjs";
 import { autopilotPlugin } from "./server/autopilotPlugin.mjs";
 
@@ -12,7 +13,7 @@ const isolationHeaders = {
 
 export default defineConfig({
   base: "./",
-  plugins: [react(), fetchVideoPlugin(), autopilotPlugin()],
+  plugins: [react(), tailwindcss(), fetchVideoPlugin(), autopilotPlugin()],
   optimizeDeps: { exclude: ["@ffmpeg/ffmpeg", "@ffmpeg/util"] },
   server: {
     headers: isolationHeaders,

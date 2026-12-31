@@ -19,10 +19,14 @@
     "@ffmpeg/core-mt": "^0.12.10",
     "@ffmpeg/ffmpeg": "^0.12.15",
     "@ffmpeg/util": "^0.12.2",
+    "@fontsource-variable/inter": "^6.0.2",
     "@fontsource-variable/manrope": "^5.2.8",
     "@fontsource/anton": "^5.2.7",
+    "@tailwindcss/vite": "^4.3.5",
+    "lucide-react": "^1.98.0",
     "react": "^19.2.0",
-    "react-dom": "^19.2.0"
+    "react-dom": "^19.2.0",
+    "tailwindcss": "^4.3.5"
   },
   "devDependencies": {
     "@types/react": "^19.2.0",
