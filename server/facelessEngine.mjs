@@ -10,7 +10,7 @@ import puppeteer from "puppeteer-core";
 import { EXPORTS_DIR, ensureAutopilotDirs, slugify } from "./autopilotStore.mjs";
 import { findChromeExecutable } from "./chromeLocator.mjs";
 import { normalizeHashtags } from "./discovery.mjs";
-import { FACELESS_TTS_CACHE_DIR, ensureFacelessDirs } from "./facelessStore.mjs";
+import { FACELESS_ART_CACHE_DIR, FACELESS_TTS_CACHE_DIR, ensureFacelessDirs } from "./facelessStore.mjs";
 import { verifyRenderedVideo } from "./serverRenderer.mjs";
 
 const root = join(dirname(fileURLToPath(import.meta.url)), "..");
@@ -115,6 +115,7 @@ export const FACELESS_SCRIPT_BANK = [
       "With one roar he scattered the Olympians across the Nile until only Athena stood firm.",
       "In the final clash under Mount Etna, Zeus buried the monster whose fire still erupts today.",
     ],
+    sceneVisuals: ["local:myth-1.jpg", "local:myth-2.jpg", "local:myth-3.jpg", "query:volcano lava eruption night"],
     tags: ["#mythology", "#greekmythology", "#ancientgods", "#storytime"],
   },
   {
@@ -132,6 +133,7 @@ export const FACELESS_SCRIPT_BANK = [
       "When pride blinded their rulers, they marched to conquer Athens and mocked the ocean god.",
       "In a single night of earthquakes and tidal waves, Poseidon pulled Atlantis beneath the abyss forever.",
     ],
+    sceneVisuals: ["local:history-4.jpg", "query:greek temple ocean statue", "local:myth-3.jpg", "query:ocean storm waves"],
     tags: ["#mythology", "#atlantis", "#poseidon", "#ancientmyths"],
   },
   {
@@ -149,6 +151,7 @@ export const FACELESS_SCRIPT_BANK = [
       "Slipping silently behind enemy lines, he shattered the Titans' weapons before sunrise.",
       "Without Hades' unseen shadow strike, Olympus would never have ruled the heavens.",
     ],
+    sceneVisuals: ["local:myth-1.jpg", "query:ancient greek helmet bronze", "local:myth-2.jpg", "local:myth-3.jpg"],
     tags: ["#mythology", "#hades", "#greekmyths", "#legends"],
   },
   {
@@ -166,6 +169,7 @@ export const FACELESS_SCRIPT_BANK = [
       "With that stolen spark, mortals forged iron, lit cities, and rose beyond the beasts.",
       "Enraged, Zeus chained Prometheus to the cliffs of Caucasus—yet the fire could never be taken back.",
     ],
+    sceneVisuals: ["local:myth-1.jpg", "query:fire flames embers dark", "query:blacksmith iron forge fire", "query:mountain cliff storm clouds"],
     tags: ["#mythology", "#prometheus", "#zeus", "#epicstories"],
   },
 
@@ -185,6 +189,7 @@ export const FACELESS_SCRIPT_BANK = [
       "I locked every bolt and checked the snow at sunrise, expecting deep footprints in the yard.",
       "There was not a single mark outside, only wet boot prints leading down my basement stairs.",
     ],
+    sceneVisuals: ["local:scary-1.jpg", "local:scary-2.jpg", "local:scary-3.jpg", "local:scary-4.jpg"],
     tags: ["#scarystories", "#horrortok", "#creepy", "#truescary"],
   },
   {
@@ -202,6 +207,7 @@ export const FACELESS_SCRIPT_BANK = [
       "My hand was already turning the brass lock when my phone suddenly lit up with a video call.",
       "It was my sister calling from her dorm two hundred miles away—whispering not to open the door.",
     ],
+    sceneVisuals: ["local:scary-1.jpg", "local:scary-2.jpg", "query:wooden door lock night", "local:scary-4.jpg"],
     tags: ["#scarystories", "#horrorstory", "#midnight", "#creepy"],
   },
   {
@@ -219,6 +225,7 @@ export const FACELESS_SCRIPT_BANK = [
       "A cold voice whispered my childhood street address from the empty seat directly across from me.",
       "When the steel doors finally hissed open, the platform clock showed three hours had vanished.",
     ],
+    sceneVisuals: ["query:subway train night", "query:underground subway tunnel dark", "query:empty train seats night", "query:vintage station clock"],
     tags: ["#scarystories", "#creepypasta", "#paranormal", "#thriller"],
   },
   {
@@ -236,6 +243,7 @@ export const FACELESS_SCRIPT_BANK = [
       "Every radio channel dissolved into static the moment his boot touched the bottom stone step.",
       "Search teams found his compass spinning wildly beside the empty clearing two mornings later.",
     ],
+    sceneVisuals: ["query:foggy forest pine trees", "query:stone steps forest", "local:scary-3.jpg", "query:antique brass compass"],
     tags: ["#scarystories", "#unexplained", "#mystery", "#horrortok"],
   },
 
@@ -255,6 +263,7 @@ export const FACELESS_SCRIPT_BANK = [
       "Ren stepped forward, drew his cracked iron blade, and whispered one forbidden technique.",
       "In a single violet flash, the storm vanished and every guild finally learned his real name.",
     ],
+    sceneVisuals: ["local:anime-1.jpg", "local:anime-2.jpg", "local:anime-3.jpg", "local:anime-4.jpg"],
     tags: ["#animestory", "#animeedit", "#cyberpunk", "#viralstory"],
   },
   {
@@ -272,6 +281,7 @@ export const FACELESS_SCRIPT_BANK = [
       "Sprinting across rain-slicked neon rooftops, she raced the final bell with sparks trailing her heels.",
       "One heartbeat before midnight, she caught the falling core and saved ten thousand lives.",
     ],
+    sceneVisuals: ["local:anime-1.jpg", "local:anime-2.jpg", "local:anime-4.jpg", "local:anime-3.jpg"],
     tags: ["#animestory", "#anime", "#shonen", "#storytime"],
   },
   {
@@ -289,6 +299,7 @@ export const FACELESS_SCRIPT_BANK = [
       "While hunter drones closed in from every direction, his fingers flew across the final firewall.",
       "At midnight every hologram went dark, and for the first time in fifty years, the city saw real stars.",
     ],
+    sceneVisuals: ["local:anime-1.jpg", "local:anime-2.jpg", "local:anime-3.jpg", "local:anime-4.jpg"],
     tags: ["#animestory", "#cyberpunk", "#scifi", "#viral"],
   },
 
@@ -308,6 +319,7 @@ export const FACELESS_SCRIPT_BANK = [
       "Through centuries of siege, fire, and neglect, priceless blueprints vanished into golden ash.",
       "Historians still wonder how far ahead our world would be if those doors had never burned.",
     ],
+    sceneVisuals: ["local:history-1.jpg", "local:history-2.jpg", "local:history-3.jpg", "local:history-4.jpg"],
     tags: ["#history", "#ancienthistory", "#historyfacts", "#documentary"],
   },
   {
@@ -325,6 +337,7 @@ export const FACELESS_SCRIPT_BANK = [
       "For nearly an hour he turned back wave after wave while his comrades formed a shield wall.",
       "Even his fiercest enemies recorded his bravery in royal chronicles centuries after the battle.",
     ],
+    sceneVisuals: ["query:medieval stone bridge river", "query:viking axe shield warrior", "query:medieval knight armour battle", "local:history-4.jpg"],
     tags: ["#history", "#medievalhistory", "#warriors", "#historyfacts"],
   },
   {
@@ -342,6 +355,7 @@ export const FACELESS_SCRIPT_BANK = [
       "Scientists recently discovered Roman builders mixed volcanic ash with hot quicklime crystals.",
       "Whenever a crack forms and seawater enters, the ancient stone literally heals itself shut.",
     ],
+    sceneVisuals: ["query:roman ruins colosseum", "query:ancient stone harbor sea", "query:volcanic rock stone", "local:history-4.jpg"],
     tags: ["#history", "#romanempire", "#ancientsecrets", "#facts"],
   },
 
@@ -361,6 +375,7 @@ export const FACELESS_SCRIPT_BANK = [
       "Using simple hairspray on infrared beams and tape over light switches, his crew walked right in.",
       "By Monday morning, over one hundred million dollars in gems vanished without a single alarm.",
     ],
+    sceneVisuals: ["query:bank vault steel door", "query:dark city office building night", "query:vault lock steel safe", "query:diamonds gemstones jewels"],
     tags: ["#famousheists", "#truecrime", "#mystery", "#storytime"],
   },
   {
@@ -378,6 +393,7 @@ export const FACELESS_SCRIPT_BANK = [
       "In eighty-one minutes they cut thirteen priceless Rembrandt and Vermeer canvases from their frames.",
       "More than thirty years later, the empty frames still hang on the wall waiting for their return.",
     ],
+    sceneVisuals: ["query:art museum building night", "query:museum gallery hall", "query:art museum painting", "query:antique gold picture frame"],
     tags: ["#famousheists", "#unsolved", "#truecrime", "#history"],
   },
   {
@@ -395,6 +411,7 @@ export const FACELESS_SCRIPT_BANK = [
       "Hidden beneath the shop floor was an air-conditioned tunnel reinforced with timber and steel.",
       "Over one weekend they broke straight through the vault floor and vanished with seventy million dollars.",
     ],
+    sceneVisuals: ["query:historic bank building architecture", "query:underground tunnel excavation", "query:mine tunnel wooden beams", "query:bank vault steel door"],
     tags: ["#famousheists", "#heist", "#mystery", "#mindblown"],
   },
 
@@ -414,6 +431,7 @@ export const FACELESS_SCRIPT_BANK = [
       "Art experts froze when carbon tests matched a vanished nineteenth-century masterwork.",
       "Six months later that four-dollar find auctioned for over two million dollars.",
     ],
+    sceneVisuals: ["local:viral-1.jpg", "query:antique picture frame canvas", "query:classic oil painting art", "query:art museum gallery"],
     tags: ["#viralstory", "#didyouknow", "#mindblown", "#storytime"],
   },
   {
@@ -431,6 +449,7 @@ export const FACELESS_SCRIPT_BANK = [
       "Seven separate strikes burned his hat, melted his boots, and entered the Guinness World Records.",
       "Against unimaginable odds, he walked away from every single bolt and lived to tell the tale.",
     ],
+    sceneVisuals: ["query:forest lookout tower mountain", "query:lightning storm night", "query:thunderstorm dark clouds", "query:dramatic mountain sunset sky"],
     tags: ["#viralstory", "#unbelievable", "#facts", "#didyouknow"],
   },
   {
@@ -448,6 +467,7 @@ export const FACELESS_SCRIPT_BANK = [
       "Maritime museums traced it back to a German sailing barque conducting an ocean current experiment.",
       "After drifting across open oceans for 132 years, it became the oldest message in a bottle ever found.",
     ],
+    sceneVisuals: ["query:message bottle beach", "query:old glass bottle vintage paper", "query:tall sailing ship ocean", "query:sunrise ocean waves beach"],
     tags: ["#viralstory", "#ocean", "#history", "#amazing"],
   },
 ];
@@ -909,12 +929,103 @@ function fontDataUri(relPath) {
 }
 
 /**
+ * Resolves a scene-matched visual to a data URI (zero credits, 100% copyright-free):
+ * - "local:<filename>" -> bespoke 8K 9:16 artwork in public/faceless-art/
+ * - "query:<keywords>" -> CC0 / Public Domain high-res image via Openverse API, cached permanently on disk
+ * Always falls back cleanly to local bespoke artwork if offline.
+ */
+async function resolveSceneVisualDataUri(visualSpec, artStyle, sceneIdx) {
+  ensureFacelessDirs();
+  const artPrefixMap = {
+    "cinematic-4k": "myth",
+    "dark-realism": "scary",
+    "vibrant-anime": "anime",
+    "oil-painting": "history",
+  };
+  const fallbackLocal = () => {
+    const prefix = artPrefixMap[artStyle] || "myth";
+    const idx = prefix === "myth" && (sceneIdx % 4) === 3 ? 1 : (sceneIdx % 4) + 1;
+    const f = join(root, "public", "faceless-art", `${prefix}-${idx}.jpg`);
+    return existsSync(f) ? `data:image/jpeg;base64,${readFileSync(f).toString("base64")}` : "";
+  };
+
+  if (!visualSpec || typeof visualSpec !== "string") return fallbackLocal();
+
+  if (visualSpec.startsWith("local:")) {
+    const rel = visualSpec.slice(6).replace(/[^a-zA-Z0-9._-]/g, "");
+    const f = join(root, "public", "faceless-art", rel);
+    if (existsSync(f)) return `data:image/jpeg;base64,${readFileSync(f).toString("base64")}`;
+    return fallbackLocal();
+  }
+
+  if (visualSpec.startsWith("query:")) {
+    const rawTerm = visualSpec.slice(6).trim();
+    if (!rawTerm) return fallbackLocal();
+    const key = createHash("sha1").update(`openverse_cc0_v1|${rawTerm.toLowerCase()}`).digest("hex");
+    const cachedPath = join(FACELESS_ART_CACHE_DIR, `${key}.img`);
+    if (existsSync(cachedPath) && statSync(cachedPath).size > 8000) {
+      const buf = readFileSync(cachedPath);
+      const isPng = buf[0] === 0x89 && buf[1] === 0x50;
+      return `data:${isPng ? "image/png" : "image/jpeg"};base64,${buf.toString("base64")}`;
+    }
+
+    const words = rawTerm.split(/\s+/).filter(Boolean);
+    const queries = [rawTerm, ...(words.length > 2 ? [words.slice(0, 2).join(" ")] : [])];
+
+    for (const q of queries) {
+      try {
+        const ctrl = new AbortController();
+        const timer = setTimeout(() => ctrl.abort(), 8000);
+        const resp = await fetch(
+          `https://api.openverse.org/v1/images/?q=${encodeURIComponent(q)}&license=cc0,pdm&page_size=6`,
+          { headers: { "User-Agent": "VividlyVibeStudio/1.0" }, signal: ctrl.signal },
+        );
+        clearTimeout(timer);
+        if (!resp.ok) continue;
+        const json = await resp.json();
+        const candidates = (json.results || [])
+          .filter((x) => x.url && (x.width || 0) >= 550 && (x.height || 0) >= 550)
+          .sort((a, b) => {
+            // Prefer vertical/portrait high-res images so minimal cropping is needed for 9:16!
+            const aPort = (a.height || 1) >= (a.width || 1) ? 1 : 0;
+            const bPort = (b.height || 1) >= (b.width || 1) ? 1 : 0;
+            if (bPort !== aPort) return bPort - aPort;
+            return (b.width || 0) * (b.height || 0) - (a.width || 0) * (a.height || 0);
+          });
+
+        for (const cand of candidates.slice(0, 3)) {
+          try {
+            const ic = new AbortController();
+            const it = setTimeout(() => ic.abort(), 9000);
+            const imgResp = await fetch(cand.url, { headers: { "User-Agent": "VividlyVibeStudio/1.0" }, signal: ic.signal });
+            clearTimeout(it);
+            if (!imgResp.ok) continue;
+            const arr = Buffer.from(await imgResp.arrayBuffer());
+            const isJpg = arr.length > 8000 && arr[0] === 0xff && arr[1] === 0xd8;
+            const isPng = arr.length > 8000 && arr[0] === 0x89 && arr[1] === 0x50;
+            if (!isJpg && !isPng) continue;
+            writeFileSync(cachedPath, arr);
+            return `data:${isPng ? "image/png" : "image/jpeg"};base64,${arr.toString("base64")}`;
+          } catch {
+            /* try next candidate */
+          }
+        }
+      } catch {
+        /* try shorter fallback query */
+      }
+    }
+  }
+
+  return fallbackLocal();
+}
+
+/**
  * Renders 4 ultra-HD (1240x2204) art-directed scene backdrops + word-by-word animated caption PNGs
- * using headless Chrome Canvas, matching FacelessStudio's exact visual styles and caption themes.
+ * using headless Chrome Canvas, matching each scene's exact story visuals & caption themes.
  */
 async function renderFacelessArtAndCaptions(
   workDir,
-  { artStyle, captionStyle, colorGrade, scenes, seed, watermark, sceneDurations, sceneSpeechDurations = [], partNumber = 0, totalParts = 0 },
+  { artStyle, captionStyle, colorGrade, scenes, sceneVisuals = [], seed, watermark, sceneDurations, sceneSpeechDurations = [], partNumber = 0, totalParts = 0 },
 ) {
   const interUri = fontDataUri("node_modules/@fontsource-variable/inter/files/inter-latin-wght-normal.woff2");
   const html = `<!doctype html><html><head><meta charset="utf-8" /><style>
@@ -943,20 +1054,13 @@ async function renderFacelessArtAndCaptions(
       }
     });
 
-    // 1. Load real 9:16 photorealistic AI scene artworks from public/faceless-art/ and apply color grade + cinema vignette
-    const artPrefixMap = {
-      "cinematic-4k": "myth",
-      "dark-realism": "scary",
-      "vibrant-anime": "anime",
-      "oil-painting": "history",
-    };
-    const artPrefix = artPrefixMap[artStyle] || "myth";
+    // 1. Load story-matched 9:16 artworks (bespoke 8K AI art + cached CC0 Public Domain photography) & apply color grade + cinema vignette
     const bgPaths = [];
     for (let sceneIdx = 0; sceneIdx < scenes.length; sceneIdx++) {
-      const artFile = join(root, "public", "faceless-art", `${artPrefix}-${(sceneIdx % 4) + 1}.jpg`);
-      const artDataUri = existsSync(artFile)
-        ? `data:image/jpeg;base64,${readFileSync(artFile).toString("base64")}`
-        : "";
+      const artDataUri =
+        artStyle === "3d-pixar" || artStyle === "3d-lego"
+          ? ""
+          : await resolveSceneVisualDataUri(sceneVisuals?.[sceneIdx], artStyle, sceneIdx);
 
       const dataUrl = await page.evaluate(
         async ({ artDataUri, artStyle, colorGrade, sceneIdx, seed }) => {
@@ -1353,6 +1457,7 @@ export async function renderFacelessEpisodeOnServer({
   musicVolume = 0.28,
   sfxEnabled = true,
   scenes = [],
+  sceneVisuals = [],
   customVoicePaths = [], // Optional per-scene custom recorded voice files (for "my-voice")
   watermark = "@VividlyVibe",
   customHashtags = "#kurd #slemany #kurdistan #erbil #hawler #suli #suly",
@@ -1482,6 +1587,7 @@ export async function renderFacelessEpisodeOnServer({
       captionStyle,
       colorGrade,
       scenes,
+      sceneVisuals,
       seed,
       watermark,
       sceneDurations,

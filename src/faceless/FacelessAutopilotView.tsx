@@ -25,7 +25,7 @@ interface FacelessAutopilotConfig {
   artStyle: string;
   captionStyle: string;
   colorGrade: string;
-  voicePersona: VoicePersonaId;
+  voicePersona: VoicePersonaId | "auto";
   musicTrack: string;
   musicVolume: number;
   voiceVolume: number;
@@ -254,7 +254,8 @@ export default function FacelessAutopilotView({ onNotify }: Props) {
   }
 
   const running = activeJob?.status === "running";
-  const selectedVoice = VOICE_PERSONAS.find((v) => v.id === config.voicePersona) || VOICE_PERSONAS[0];
+  const effectiveVoiceId: VoicePersonaId = config.voicePersona === "auto" ? "deep-cinematic" : config.voicePersona;
+  const selectedVoice = VOICE_PERSONAS.find((v) => v.id === effectiveVoiceId) || VOICE_PERSONAS[0];
   const sampleTrackId: MusicTrackId = (config.musicTrack === "auto" ? "olympus-rise" : config.musicTrack) as MusicTrackId;
 
   return (
@@ -386,6 +387,7 @@ export default function FacelessAutopilotView({ onNotify }: Props) {
                   onChange={(e) => void updateConfig({ captionStyle: e.target.value })}
                   className="w-full rounded-xl border border-white/10 bg-zinc-900 px-3 py-2 text-xs text-white outline-none focus:border-violet-500"
                 >
+                  <option value="auto">Auto-Match Niche</option>
                   {CAPTION_STYLES.map((c) => (
                     <option key={c.id} value={c.id}>
                       {c.name}
@@ -431,7 +433,7 @@ export default function FacelessAutopilotView({ onNotify }: Props) {
                     voiceEngine.setVolume(1.0);
                     voiceEngine.speak(
                       selectedVoice.sampleLine,
-                      config.voicePersona,
+                      effectiveVoiceId,
                       () => setVoiceTestState("idle"),
                       config.voicePersona === "my-voice" ? customVoiceFile || undefined : undefined,
                       () => setVoiceTestState("speaking"),
@@ -465,20 +467,25 @@ export default function FacelessAutopilotView({ onNotify }: Props) {
                 onChange={(e) => void updateConfig({ voicePersona: e.target.value })}
                 className="w-full rounded-xl border border-white/10 bg-zinc-950 px-3 py-2 text-xs text-white outline-none focus:border-violet-500"
               >
+                <option value="auto">Auto-Match Each Niche (Best Neural Voice per Story)</option>
                 {VOICE_PERSONAS.map((v) => (
                   <option key={v.id} value={v.id}>
                     {v.name} — {v.badge}
                   </option>
                 ))}
               </select>
-              <p className="mt-1.5 text-[11px] text-zinc-400">{selectedVoice.description}</p>
+              <p className="mt-1.5 text-[11px] text-zinc-400">
+                {config.voicePersona === "auto"
+                  ? "Automatically selects Christopher for Mythology, Ryan for Scary Stories, Andrew/Emma for Anime, Sonia for History, Eric for Heists, and Brian/Guy for Viral Stories."
+                  : selectedVoice.description}
+              </p>
 
               {/* Native 48kHz WAV Audio Player Bar for guaranteed audible preview */}
-              {getStaticVoiceSampleUrl(config.voicePersona) && (
+              {getStaticVoiceSampleUrl(effectiveVoiceId) && (
                 <audio
-                  key={config.voicePersona}
+                  key={effectiveVoiceId}
                   controls
-                  src={getStaticVoiceSampleUrl(config.voicePersona) || ""}
+                  src={getStaticVoiceSampleUrl(effectiveVoiceId) || ""}
                   className="mt-2.5 h-8 w-full"
                 />
               )}

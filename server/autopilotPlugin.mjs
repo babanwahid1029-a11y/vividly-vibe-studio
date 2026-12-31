@@ -513,10 +513,14 @@ async function executeFacelessAutopilotJob(job, payload = {}) {
   const title = baseTitle.includes("(Part ") ? baseTitle : `${baseTitle}${partSuffix}`;
 
   let scenes;
+  const bankVisuals = Array.isArray(picked.sceneVisuals) ? picked.sceneVisuals : [];
+  let sceneVisuals = [];
   if (Array.isArray(payload.scenes) && payload.scenes.length) {
     scenes = payload.scenes;
+    sceneVisuals = Array.isArray(payload.sceneVisuals) ? payload.sceneVisuals : bankVisuals;
   } else if (!useMultiPart) {
     scenes = picked.scenes;
+    sceneVisuals = bankVisuals;
   } else if (partNumber === 1) {
     scenes = [
       picked.scenes[0],
@@ -524,6 +528,7 @@ async function executeFacelessAutopilotJob(job, payload = {}) {
       "Nobody realized the real twist was already unfolding in the shadows.",
       "Follow right now for Part 2 — what happened next shocked everyone.",
     ];
+    sceneVisuals = bankVisuals.length >= 4 ? [bankVisuals[0], bankVisuals[1], bankVisuals[2], bankVisuals[3]] : bankVisuals;
   } else if (partNumber === 2) {
     scenes = [
       "Part two — picking up right where we left off.",
@@ -531,6 +536,7 @@ async function executeFacelessAutopilotJob(job, payload = {}) {
       "Every single witness froze as the impossible happened right before their eyes.",
       "Tap follow for the Part 3 Finale — you will never guess how it ends.",
     ];
+    sceneVisuals = bankVisuals.length >= 4 ? [bankVisuals[1], bankVisuals[2], bankVisuals[3], bankVisuals[0]] : bankVisuals;
   } else {
     scenes = [
       "Part three finale — here is how the story finally ended.",
@@ -538,6 +544,7 @@ async function executeFacelessAutopilotJob(job, payload = {}) {
       "To this day, people still argue about what really happened in those final seconds.",
       "Rate this story from one to ten below and follow for tomorrow's new three-part series.",
     ];
+    sceneVisuals = bankVisuals.length >= 4 ? [bankVisuals[2], bankVisuals[3], bankVisuals[0], bankVisuals[1]] : bankVisuals;
   }
 
   if (useMultiPart && shouldPublish && !payload.title) {
@@ -552,13 +559,21 @@ async function executeFacelessAutopilotJob(job, payload = {}) {
     : cfg.artStyle !== "auto"
       ? cfg.artStyle
       : picked.artStyle;
-  const captionStyle = payload.captionStyle || cfg.captionStyle || picked.captionStyle;
+  const captionStyle = payload.captionStyle && payload.captionStyle !== "auto"
+    ? payload.captionStyle
+    : cfg.captionStyle && cfg.captionStyle !== "auto"
+      ? cfg.captionStyle
+      : picked.captionStyle;
   const colorGrade = payload.colorGrade && payload.colorGrade !== "auto"
     ? payload.colorGrade
     : cfg.colorGrade !== "auto"
       ? cfg.colorGrade
       : picked.colorGrade;
-  const voicePersona = payload.voicePersona || cfg.voicePersona || picked.voicePersona;
+  const voicePersona = payload.voicePersona && payload.voicePersona !== "auto"
+    ? payload.voicePersona
+    : cfg.voicePersona && cfg.voicePersona !== "auto"
+      ? cfg.voicePersona
+      : picked.voicePersona;
   const musicTrack = payload.musicTrack && payload.musicTrack !== "auto"
     ? payload.musicTrack
     : cfg.musicTrack !== "auto"
@@ -601,6 +616,7 @@ async function executeFacelessAutopilotJob(job, payload = {}) {
       musicVolume: payload.musicVolume ?? cfg.musicVolume ?? 0.28,
       sfxEnabled: payload.sfxEnabled ?? cfg.sfxEnabled ?? true,
       scenes,
+      sceneVisuals,
       customVoicePaths,
       watermark: payload.watermark ?? cfg.watermark ?? "@VividlyVibe",
       customHashtags: payload.customHashtags ?? cfg.customHashtags ?? "#kurd #slemany #kurdistan #erbil #hawler #suli #suly",
@@ -691,7 +707,8 @@ function startAutonomousScheduler() {
         const dueSlot = (cfg.schedule.todaySlots || []).find((slot) => {
           if (completed.has(slot)) return false;
           const slotMin = parseMinutes(slot, -1);
-          return slotMin >= 0 && nowMin >= slotMin && nowMin - slotMin <= 45;
+          const diff = (nowMin - slotMin + 1440) % 1440;
+          return slotMin >= 0 && diff <= 45;
         });
 
         if (dueSlot) {
@@ -717,7 +734,8 @@ function startAutonomousScheduler() {
         const fDueSlot = (fcfg.schedule.todaySlots || []).find((slot) => {
           if (fCompleted.has(slot)) return false;
           const slotMin = parseMinutes(slot, -1);
-          return slotMin >= 0 && nowMin >= slotMin && nowMin - slotMin <= 45;
+          const diff = (nowMin - slotMin + 1440) % 1440;
+          return slotMin >= 0 && diff <= 45;
         });
 
         if (fDueSlot) {

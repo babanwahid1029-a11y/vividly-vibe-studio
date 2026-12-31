@@ -6,13 +6,14 @@ export const FACELESS_CONFIG_PATH = join(AUTOPILOT_DIR, "faceless-config.json");
 export const FACELESS_HISTORY_PATH = join(AUTOPILOT_DIR, "faceless-history.json");
 export const FACELESS_TTS_CACHE_DIR = join(AUTOPILOT_DIR, "faceless-tts-cache");
 export const FACELESS_VOICES_DIR = join(AUTOPILOT_DIR, "faceless-voices");
+export const FACELESS_ART_CACHE_DIR = join(AUTOPILOT_DIR, "faceless-art-cache");
 
 export const DEFAULT_FACELESS_CONFIG = {
   niches: ["Mythology", "Scary Stories", "Anime Stories", "History", "Famous Heists", "Viral Stories"],
-  artStyle: "auto", // "auto" rotates all 6 styles (including 3D Pixar & 3D Lego!)
-  captionStyle: "bold-yellow",
+  artStyle: "auto", // "auto" matches bespoke 9:16 art & CC0 scene photography to each story
+  captionStyle: "auto",
   colorGrade: "auto",
-  voicePersona: "deep-cinematic",
+  voicePersona: "auto",
   musicTrack: "auto",
   musicVolume: 0.28,
   voiceVolume: 1.0,
@@ -43,7 +44,7 @@ export const DEFAULT_FACELESS_CONFIG = {
 
 export function ensureFacelessDirs() {
   ensureAutopilotDirs();
-  for (const d of [FACELESS_TTS_CACHE_DIR, FACELESS_VOICES_DIR]) {
+  for (const d of [FACELESS_TTS_CACHE_DIR, FACELESS_VOICES_DIR, FACELESS_ART_CACHE_DIR]) {
     if (!existsSync(d)) mkdirSync(d, { recursive: true });
   }
 }
