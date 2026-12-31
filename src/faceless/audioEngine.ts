@@ -5,10 +5,8 @@ import type { MusicTrackId, VoicePersonaId } from "./types";
 /**
  * Unified Web Audio Studio Mixer:
  * - Synthesizes 5 100% No-Copyright procedural music tracks + scene transition swoosh SFX
- * - Plays real Free Neural AI Narrator MP3s (/api/faceless/tts) AND user's own recorded voice (/api/faceless/voice/)
- * - Automatically ducks background music while narrator speaks so voice is ALWAYS crystal clear
- * - Routes BOTH Voice + Music + SFX into BOTH speakers (destination) AND MediaStreamAudioDestinationNode
- *   so exported .webm videos contain 100% FULL AUDIO (Narrator Voice + Soundtrack + SFX)!
+ * - Provides guaranteed audible HTMLAudioElement playback for Neural AI & My Own Voice previews/playback
+ *   AND Web Audio AudioBuffer mixing into MediaStreamAudioDestinationNode for .webm exports!
  */
 class FacelessMusicEngine {
   private ctx: AudioContext | null = null;
@@ -29,7 +27,7 @@ class FacelessMusicEngine {
   private isPlaying = false;
   private volume = 0.45;
   private muted = false;
-  private voiceVolume = 0.95;
+  private voiceVolume = 1.0;
   private voiceMuted = false;
 
   public ensureContext(): AudioContext {
@@ -144,13 +142,11 @@ class FacelessMusicEngine {
     return out;
   }
 
-  /** Plays a smooth, zero-copyright cinematic swoosh + bass thump on scene cuts */
   public playTransitionSfx(): void {
     const ctx = this.ensureContext();
     if (!this.sfxGain || !this.noiseBuffer) return;
     const now = ctx.currentTime;
 
-    // Soft filtered swoosh
     const src = ctx.createBufferSource();
     src.buffer = this.noiseBuffer;
     const bp = ctx.createBiquadFilter();
@@ -171,7 +167,6 @@ class FacelessMusicEngine {
     src.start(now);
     src.stop(now + 0.34);
 
-    // Subtle warm bass hit
     const osc = ctx.createOscillator();
     const og = ctx.createGain();
     osc.type = "sine";
@@ -439,15 +434,18 @@ class FacelessMusicEngine {
 export const musicEngine = new FacelessMusicEngine();
 
 /**
- * Studio Narrator Engine:
- * 1. Primary: Free Neural AI Reader MP3 via /api/faceless/tts OR user's own recorded clip (/api/faceless/voice/)
- *    decoded into AudioBuffer and routed into musicEngine's Web Audio mixer (with auto-ducking & .webm recording!)
- * 2. Automatic graceful fallback: Web Speech API if backend server is unreachable
+ * Bulletproof Studio Narrator Engine:
+ * - Uses native HTMLAudioElement (created synchronously on user gesture!) for live Test / Speak / Studio playback
+ *   so audio ALWAYS plays loud & clear across Chrome/Edge/Safari even with 24kHz MP3 streams!
+ * - Also caches decoded AudioBuffers for MediaRecorder .webm exports so exported files include voice + music!
+ * - Graceful automatic fallback to window.speechSynthesis if backend TTS is offline.
  */
 class FacelessVoiceEngine {
-  private volume = 0.95;
+  private volume = 1.0;
   private muted = false;
-  private activeSource: AudioBufferSourceNode | null = null;
+  private activeAudioEl: HTMLAudioElement | null = null;
+  private activeBufferSrc: AudioBufferSourceNode | null = null;
+  private blobUrlCache = new Map<string, string>();
   private bufferCache = new Map<string, AudioBuffer>();
   private speaking = false;
   private speakToken = 0;
@@ -455,8 +453,11 @@ class FacelessVoiceEngine {
   private pendingSpeakTimer: number | null = null;
 
   public setVolume(v: number): void {
-    this.volume = Math.max(0, Math.min(1.2, v));
+    this.volume = Math.max(0, Math.min(1, v));
     musicEngine.setVoiceVolume(this.volume);
+    if (this.activeAudioEl) {
+      this.activeAudioEl.volume = this.muted ? 0 : this.volume;
+    }
   }
 
   public setMuted(m: boolean): void {
@@ -469,12 +470,7 @@ class FacelessVoiceEngine {
     return this.speaking;
   }
 
-  public async loadAudioBuffer(text: string, personaId: VoicePersonaId, customVoiceFile?: string): Promise<AudioBuffer | null> {
-    const ctx = musicEngine.ensureContext();
-    const cacheKey = customVoiceFile ? `custom:${customVoiceFile}` : `tts:${personaId}:${text.trim()}`;
-    const cached = this.bufferCache.get(cacheKey);
-    if (cached) return cached;
-
+  private async fetchVoiceBlob(text: string, personaId: VoicePersonaId, customVoiceFile?: string): Promise<Blob | null> {
     try {
       let res: Response;
       if (customVoiceFile) {
@@ -488,14 +484,26 @@ class FacelessVoiceEngine {
         });
       }
       if (!res.ok) return null;
-      const arr = await res.arrayBuffer();
-      if (arr.byteLength < 400) return null;
+      const blob = await res.blob();
+      return blob.size > 400 ? blob : null;
+    } catch {
+      return null;
+    }
+  }
+
+  public async loadAudioBuffer(text: string, personaId: VoicePersonaId, customVoiceFile?: string): Promise<AudioBuffer | null> {
+    const ctx = musicEngine.ensureContext();
+    if (ctx.state === "suspended") await ctx.resume();
+    const cacheKey = customVoiceFile ? `custom:${customVoiceFile}` : `tts:${personaId}:${text.trim()}`;
+    const cached = this.bufferCache.get(cacheKey);
+    if (cached) return cached;
+
+    try {
+      const blob = await this.fetchVoiceBlob(text, personaId, customVoiceFile);
+      if (!blob) return null;
+      const arr = await blob.arrayBuffer();
       const decoded = await ctx.decodeAudioData(arr.slice(0));
       this.bufferCache.set(cacheKey, decoded);
-      if (this.bufferCache.size > 40) {
-        const first = this.bufferCache.keys().next().value;
-        if (first) this.bufferCache.delete(first);
-      }
       return decoded;
     } catch {
       return null;
@@ -505,18 +513,19 @@ class FacelessVoiceEngine {
   public playBuffer(buf: AudioBuffer, onEnd?: () => void): void {
     if (this.muted) return;
     const ctx = musicEngine.ensureContext();
-    this.stopCurrentBufferOnly();
+    void ctx.resume();
+    this.stopAudioNodesOnly();
 
     const src = ctx.createBufferSource();
     src.buffer = buf;
     src.connect(musicEngine.getVoiceOutputNode());
-    this.activeSource = src;
+    this.activeBufferSrc = src;
     this.speaking = true;
     musicEngine.setDucking(true);
 
     src.onended = () => {
-      if (this.activeSource === src) {
-        this.activeSource = null;
+      if (this.activeBufferSrc === src) {
+        this.activeBufferSrc = null;
         this.speaking = false;
         musicEngine.setDucking(false);
         onEnd?.();
@@ -525,24 +534,89 @@ class FacelessVoiceEngine {
     src.start(0);
   }
 
-  public speak(text: string, personaId: VoicePersonaId, onEnd?: () => void, customVoiceFile?: string): void {
+  public speak(
+    text: string,
+    personaId: VoicePersonaId,
+    onEnd?: () => void,
+    customVoiceFile?: string,
+    onStart?: () => void,
+  ): void {
     if (this.muted || (!text.trim() && !customVoiceFile)) return;
     musicEngine.unlock();
     this.stop();
     const myToken = ++this.speakToken;
 
-    void this.loadAudioBuffer(text, personaId, customVoiceFile).then((buf) => {
+    // Create HTMLAudioElement synchronously inside the user click gesture!
+    const audioEl = new Audio();
+    audioEl.preload = "auto";
+    audioEl.volume = Math.max(0.15, Math.min(1, this.volume));
+    this.activeAudioEl = audioEl;
+
+    const cacheKey = customVoiceFile ? `custom:${customVoiceFile}` : `tts:${personaId}:${text.trim()}`;
+
+    const playBlobUrl = async (url: string) => {
       if (myToken !== this.speakToken || this.muted) return;
-      if (buf) {
-        this.playBuffer(buf, onEnd);
+      audioEl.src = url;
+      audioEl.onplay = () => {
+        if (myToken !== this.speakToken) return;
+        this.speaking = true;
+        musicEngine.setDucking(true);
+        onStart?.();
+      };
+      audioEl.onended = () => {
+        if (this.activeAudioEl === audioEl) {
+          this.activeAudioEl = null;
+          this.speaking = false;
+          musicEngine.setDucking(false);
+          onEnd?.();
+        }
+      };
+      audioEl.onerror = () => {
+        if (myToken !== this.speakToken) return;
+        this.speaking = false;
+        musicEngine.setDucking(false);
+        this.speakWebSpeechFallback(text, personaId, onEnd, onStart);
+      };
+      try {
+        await audioEl.play();
+      } catch {
+        if (myToken === this.speakToken) {
+          this.speakWebSpeechFallback(text, personaId, onEnd, onStart);
+        }
+      }
+    };
+
+    const cachedUrl = this.blobUrlCache.get(cacheKey);
+    if (cachedUrl) {
+      void playBlobUrl(cachedUrl);
+      return;
+    }
+
+    void this.fetchVoiceBlob(text, personaId, customVoiceFile).then((blob) => {
+      if (myToken !== this.speakToken || this.muted) return;
+      if (blob) {
+        const url = URL.createObjectURL(blob);
+        this.blobUrlCache.set(cacheKey, url);
+        if (this.blobUrlCache.size > 40) {
+          const oldestKey = this.blobUrlCache.keys().next().value;
+          if (oldestKey) {
+            const oldUrl = this.blobUrlCache.get(oldestKey);
+            if (oldUrl) URL.revokeObjectURL(oldUrl);
+            this.blobUrlCache.delete(oldestKey);
+          }
+        }
+        void playBlobUrl(url);
       } else {
-        this.speakWebSpeechFallback(text, personaId, onEnd);
+        this.speakWebSpeechFallback(text, personaId, onEnd, onStart);
       }
     });
   }
 
-  private speakWebSpeechFallback(text: string, personaId: VoicePersonaId, onEnd?: () => void): void {
-    if (typeof window === "undefined" || !("speechSynthesis" in window)) return;
+  private speakWebSpeechFallback(text: string, personaId: VoicePersonaId, onEnd?: () => void, onStart?: () => void): void {
+    if (typeof window === "undefined" || !("speechSynthesis" in window)) {
+      onEnd?.();
+      return;
+    }
     const synth = window.speechSynthesis;
     const persona = VOICE_PERSONAS.find((p) => p.id === personaId) || VOICE_PERSONAS[0];
 
@@ -553,10 +627,11 @@ class FacelessVoiceEngine {
       if (english.length) utter.voice = english[0];
       utter.pitch = persona.pitch;
       utter.rate = persona.rate;
-      utter.volume = Math.max(0.1, Math.min(1, this.volume));
+      utter.volume = Math.max(0.15, Math.min(1, this.volume));
       utter.onstart = () => {
         this.speaking = true;
         musicEngine.setDucking(true);
+        onStart?.();
         this.keepAliveTimer = window.setInterval(() => {
           if (!synth.speaking) return;
           synth.pause();
@@ -587,21 +662,33 @@ class FacelessVoiceEngine {
     }
   }
 
-  private stopCurrentBufferOnly(): void {
-    if (this.activeSource) {
+  private stopAudioNodesOnly(): void {
+    if (this.activeAudioEl) {
       try {
-        this.activeSource.onended = null;
-        this.activeSource.stop();
+        this.activeAudioEl.onplay = null;
+        this.activeAudioEl.onended = null;
+        this.activeAudioEl.onerror = null;
+        this.activeAudioEl.pause();
+        this.activeAudioEl.currentTime = 0;
       } catch {
         /* ignore */
       }
-      this.activeSource = null;
+      this.activeAudioEl = null;
+    }
+    if (this.activeBufferSrc) {
+      try {
+        this.activeBufferSrc.onended = null;
+        this.activeBufferSrc.stop();
+      } catch {
+        /* ignore */
+      }
+      this.activeBufferSrc = null;
     }
   }
 
   public stop(): void {
     this.speakToken++;
-    this.stopCurrentBufferOnly();
+    this.stopAudioNodesOnly();
     this.clearWebSpeechTimers();
     this.speaking = false;
     musicEngine.setDucking(false);
@@ -624,7 +711,6 @@ class FacelessVoiceEngine {
 
 export const voiceEngine = new FacelessVoiceEngine();
 
-/** Uploads a recorded or picked user voice clip ("My Own Voice") to the local server */
 export async function uploadCustomVoiceClip(blob: Blob, fileName = "my-voice.webm"): Promise<{ fileName: string; url: string }> {
   const res = await fetch(apiUrl("/api/faceless/voice-upload"), {
     method: "POST",

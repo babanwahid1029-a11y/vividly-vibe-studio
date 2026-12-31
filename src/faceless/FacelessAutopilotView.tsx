@@ -91,6 +91,7 @@ export default function FacelessAutopilotView({ onNotify }: Props) {
   const [previewQa, setPreviewQa] = useState<FacelessRunRecord["qa"]>(null);
   const [previewTitle, setPreviewTitle] = useState<string>("");
   const [playingTrack, setPlayingTrack] = useState<MusicTrackId | null>(null);
+  const [voiceTestState, setVoiceTestState] = useState<"idle" | "loading" | "speaking">("idle");
   const [recordingMic, setRecordingMic] = useState(false);
   const [customVoiceFile, setCustomVoiceFile] = useState<string | null>(null);
 
@@ -388,18 +389,42 @@ export default function FacelessAutopilotView({ onNotify }: Props) {
                 <button
                   type="button"
                   onClick={() => {
+                    if (voiceTestState !== "idle") {
+                      voiceEngine.stop();
+                      setVoiceTestState("idle");
+                      return;
+                    }
+                    setVoiceTestState("loading");
                     voiceEngine.setMuted(false);
+                    voiceEngine.setVolume(1.0);
                     voiceEngine.speak(
                       selectedVoice.sampleLine,
                       config.voicePersona,
-                      undefined,
+                      () => setVoiceTestState("idle"),
                       config.voicePersona === "my-voice" ? customVoiceFile || undefined : undefined,
+                      () => setVoiceTestState("speaking"),
                     );
                   }}
-                  className="inline-flex items-center gap-1.5 rounded-lg border border-violet-500/40 bg-violet-500/15 px-3 py-1 text-[11px] font-bold text-violet-200 hover:bg-violet-500/25"
+                  className={`inline-flex items-center gap-1.5 rounded-lg border px-3 py-1 text-[11px] font-bold transition ${
+                    voiceTestState === "speaking"
+                      ? "animate-pulse border-fuchsia-400 bg-fuchsia-600 text-white"
+                      : voiceTestState === "loading"
+                        ? "border-violet-400 bg-violet-600/30 text-violet-100"
+                        : "border-violet-500/40 bg-violet-500/15 text-violet-200 hover:bg-violet-500/25"
+                  }`}
                 >
-                  <Volume2 className="h-3.5 w-3.5" />
-                  Test Reader Voice
+                  {voiceTestState === "loading" ? (
+                    <Loader2 className="h-3.5 w-3.5 animate-spin" />
+                  ) : voiceTestState === "speaking" ? (
+                    <Square className="h-3 w-3 fill-current" />
+                  ) : (
+                    <Volume2 className="h-3.5 w-3.5" />
+                  )}
+                  {voiceTestState === "loading"
+                    ? "Loading Voice…"
+                    : voiceTestState === "speaking"
+                      ? "Stop Voice"
+                      : "Test Reader Voice"}
                 </button>
               </div>
 

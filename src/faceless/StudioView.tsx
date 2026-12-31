@@ -28,7 +28,7 @@ import {
   buildSrtFromEpisode,
 } from "./data";
 import { musicEngine, uploadCustomVoiceClip, voiceEngine } from "./audioEngine";
-import { FACELESS_H, FACELESS_W, SCENE_DURATION, TOTAL_DURATION, renderEpisodeFrame } from "./canvasRenderer";
+import { FACELESS_H, FACELESS_W, SCENE_DURATION, TOTAL_DURATION, onSceneArtLoaded, preloadEpisodeArt, renderEpisodeFrame } from "./canvasRenderer";
 import type { Episode, Series } from "./types";
 
 interface Props {
@@ -115,7 +115,9 @@ export default function StudioView({
   }, []);
 
   useEffect(() => {
+    if (episode?.artStyle) preloadEpisodeArt(episode.artStyle);
     drawAt(timeRef.current);
+    return onSceneArtLoaded(() => drawAt(timeRef.current));
   }, [
     episode?.id,
     episode?.artStyle,

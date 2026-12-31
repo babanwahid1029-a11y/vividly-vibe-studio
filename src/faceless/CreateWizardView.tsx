@@ -21,6 +21,7 @@ import {
   NICHE_PRESETS,
   VOICE_PERSONAS,
 } from "./data";
+import { getSceneImageUrl } from "./canvasRenderer";
 import { musicEngine, voiceEngine } from "./audioEngine";
 import type {
   ArtStyleId,
@@ -54,6 +55,7 @@ export default function CreateWizardView({
   const matchedPreset = NICHE_PRESETS.find((n) => n.name.toLowerCase() === initialNiche.toLowerCase()) || NICHE_PRESETS[0];
 
   const [step, setStep] = useState<1 | 2 | 3>(1);
+  const [formatType, setFormatType] = useState<"Storytelling" | "Top 5 Lists" | "How To Guides">("Storytelling");
   const [niche, setNiche] = useState(matchedPreset.name);
   const [seriesTitle, setSeriesTitle] = useState(
     initialCustomTopic.trim() ? `${initialCustomTopic.trim()} Series` : `${matchedPreset.name} Daily`,
@@ -70,6 +72,7 @@ export default function CreateWizardView({
   const [musicTrack, setMusicTrack] = useState<MusicTrackId>(matchedPreset.defaultTrack);
   const [tiktokSoundUrl, setTiktokSoundUrl] = useState("");
   const [previewingTrack, setPreviewingTrack] = useState<MusicTrackId | null>(null);
+  const [testingVoiceId, setTestingVoiceId] = useState<VoicePersonaId | null>(null);
 
   const [platforms, setPlatforms] = useState<SocialPlatformId[]>(() => {
     const initial: SocialPlatformId[] = [];
@@ -120,9 +123,16 @@ export default function CreateWizardView({
   };
 
   const handleTestVoice = (id: VoicePersonaId) => {
+    if (testingVoiceId === id) {
+      voiceEngine.stop();
+      setTestingVoiceId(null);
+      return;
+    }
     const persona = VOICE_PERSONAS.find((v) => v.id === id) || VOICE_PERSONAS[0];
+    setTestingVoiceId(id);
     voiceEngine.setMuted(false);
-    voiceEngine.speak(persona.sampleLine, id);
+    voiceEngine.setVolume(1.0);
+    voiceEngine.speak(persona.sampleLine, id, () => setTestingVoiceId(null));
   };
 
   const handleToggleMusicPreview = (id: MusicTrackId) => {
@@ -204,8 +214,40 @@ export default function CreateWizardView({
       {/* Step 1: Niche & Format */}
       {step === 1 && (
         <div className="fs-glass space-y-6 rounded-2xl p-6">
+          {/* Format Picker modeled after facelessreels.com */}
           <div>
-            <h2 className="text-base font-bold text-white">1. Choose Your Viral Niche</h2>
+            <h2 className="text-base font-bold text-white">1. Choose Video Format</h2>
+            <div className="mt-3 grid grid-cols-1 gap-3 sm:grid-cols-3">
+              {[
+                { id: "Storytelling" as const, desc: "Classic hook-driven storytelling format" },
+                { id: "Top 5 Lists" as const, desc: "Engaging countdown highlighting the best in any category" },
+                { id: "How To Guides" as const, desc: "Step-by-step tutorials and educational shorts" },
+              ].map((fmt) => {
+                const selected = formatType === fmt.id;
+                return (
+                  <button
+                    key={fmt.id}
+                    type="button"
+                    onClick={() => setFormatType(fmt.id)}
+                    className={`rounded-xl border p-3.5 text-left transition ${
+                      selected
+                        ? "border-violet-500 bg-violet-500/15 ring-1 ring-violet-500/40"
+                        : "border-white/10 bg-zinc-900/60 hover:border-white/20"
+                    }`}
+                  >
+                    <div className="flex items-center justify-between">
+                      <span className="text-sm font-bold text-white">{fmt.id}</span>
+                      {selected && <Check className="h-4 w-4 text-violet-400" />}
+                    </div>
+                    <p className="mt-1 text-xs text-zinc-400">{fmt.desc}</p>
+                  </button>
+                );
+              })}
+            </div>
+          </div>
+
+          <div>
+            <h2 className="text-base font-bold text-white">2. Choose Your Viral Niche</h2>
             <p className="mt-0.5 text-xs text-zinc-400">Select a proven faceless niche — presets automatically tune art style, voice, and music.</p>
             <div className="mt-4 grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-4">
               {NICHE_PRESETS.map((item) => {
@@ -338,10 +380,10 @@ export default function CreateWizardView({
       {/* Step 2: Style & Audio */}
       {step === 2 && (
         <div className="fs-glass space-y-7 rounded-2xl p-6">
-          {/* Art Styles */}
+          {/* Art Styles — 9:16 Portrait Visual Cards modeled after facelessreels.com */}
           <div>
-            <h2 className="text-base font-bold text-white">Visual Art Style</h2>
-            <div className="mt-3 grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-4">
+            <h2 className="text-base font-bold text-white">Choose the Visual Style for Your Video</h2>
+            <div className="mt-3 grid grid-cols-2 gap-3 sm:grid-cols-4">
               {ART_STYLES.map((style) => {
                 const selected = artStyle === style.id;
                 return (
@@ -349,17 +391,27 @@ export default function CreateWizardView({
                     key={style.id}
                     type="button"
                     onClick={() => setArtStyle(style.id)}
-                    className={`relative overflow-hidden rounded-xl border p-4 text-left transition ${
+                    className={`group relative overflow-hidden rounded-2xl border text-left transition ${
                       selected
-                        ? "border-violet-500 ring-1 ring-violet-500/40"
-                        : "border-white/10 hover:border-white/25"
-                    } bg-gradient-to-br ${style.gradient}`}
+                        ? "border-violet-500 ring-2 ring-violet-500/50"
+                        : "border-white/10 hover:border-white/30"
+                    }`}
                   >
-                    <span className="inline-block rounded-full bg-black/50 px-2 py-0.5 text-[10px] font-bold text-violet-200">
-                      {style.badge}
-                    </span>
-                    <div className="mt-3 text-sm font-extrabold text-white">{style.name}</div>
-                    <p className="mt-1 text-xs text-zinc-300">{style.subtitle}</p>
+                    <div className="relative aspect-[9/14] w-full overflow-hidden bg-zinc-950">
+                      <img
+                        src={getSceneImageUrl(style.id, 0)}
+                        alt={style.name}
+                        className="h-full w-full object-cover transition duration-500 group-hover:scale-105"
+                      />
+                      <div className="absolute inset-0 bg-gradient-to-t from-black/95 via-black/30 to-transparent" />
+                      <span className="absolute left-2.5 top-2.5 rounded-full bg-black/65 px-2 py-0.5 text-[10px] font-bold text-violet-200 backdrop-blur-md">
+                        {style.badge}
+                      </span>
+                      <div className="absolute inset-x-0 bottom-0 p-3">
+                        <div className="text-sm font-extrabold text-white">{style.name}</div>
+                        <p className="mt-0.5 line-clamp-2 text-[11px] text-zinc-300">{style.subtitle}</p>
+                      </div>
+                    </div>
                   </button>
                 );
               })}
@@ -426,10 +478,14 @@ export default function CreateWizardView({
                         setVoicePersona(vp.id);
                         handleTestVoice(vp.id);
                       }}
-                      className="inline-flex shrink-0 items-center gap-1.5 rounded-lg border border-white/15 bg-zinc-950 px-3 py-1.5 text-xs font-semibold text-violet-200 transition hover:border-violet-400 hover:bg-violet-500/20"
+                      className={`inline-flex shrink-0 items-center gap-1.5 rounded-lg border px-3 py-1.5 text-xs font-semibold transition ${
+                        testingVoiceId === vp.id
+                          ? "border-fuchsia-400 bg-fuchsia-600 text-white"
+                          : "border-white/15 bg-zinc-950 text-violet-200 hover:border-violet-400 hover:bg-violet-500/20"
+                      }`}
                     >
-                      <Volume2 className="h-3.5 w-3.5" />
-                      Test
+                      {testingVoiceId === vp.id ? <Square className="h-3 w-3 fill-current" /> : <Volume2 className="h-3.5 w-3.5" />}
+                      {testingVoiceId === vp.id ? "Stop" : "Test"}
                     </button>
                   </div>
                 );

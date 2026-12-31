@@ -539,260 +539,82 @@ async function renderFacelessArtAndCaptions(workDir, { artStyle, captionStyle, c
       }
     });
 
-    // 1. Render 4 ultra-HD atmospheric scene backdrops
+    // 1. Load real 9:16 photorealistic AI scene artworks from public/faceless-art/ and apply color grade + cinema vignette
+    const artPrefixMap = {
+      "cinematic-4k": "myth",
+      "dark-realism": "scary",
+      "vibrant-anime": "anime",
+      "oil-painting": "history",
+    };
+    const artPrefix = artPrefixMap[artStyle] || "myth";
     const bgPaths = [];
     for (let sceneIdx = 0; sceneIdx < scenes.length; sceneIdx++) {
+      const artFile = join(root, "public", "faceless-art", `${artPrefix}-${(sceneIdx % 4) + 1}.jpg`);
+      const artDataUri = existsSync(artFile)
+        ? `data:image/jpeg;base64,${readFileSync(artFile).toString("base64")}`
+        : "";
+
       const dataUrl = await page.evaluate(
-        ({ artStyle, colorGrade, sceneIdx, seed }) => {
+        async ({ artDataUri, colorGrade }) => {
           const canvas = document.getElementById("bg");
           const ctx = canvas.getContext("2d");
           const w = canvas.width;
           const h = canvas.height;
           ctx.clearRect(0, 0, w, h);
 
-          let s = ((seed + sceneIdx * 53) % 2147483647) || 1;
-          const rand = () => {
-            s = (s * 16807) % 2147483647;
-            return (s - 1) / 2147483646;
-          };
-
-          if (artStyle === "cinematic-4k") {
-            const pals = [
-              ["#140a1e", "#3d1638", "#b45309", "#f59e0b"],
-              ["#090d1f", "#1e3a5f", "#c2410c", "#fbbf24"],
-              ["#1a0910", "#581c38", "#9a3412", "#fde047"],
-              ["#0c1220", "#312e81", "#be185d", "#fb923c"],
-            ];
-            const pal = pals[sceneIdx % pals.length];
-            const sky = ctx.createLinearGradient(0, 0, 0, h);
-            sky.addColorStop(0, pal[0]);
-            sky.addColorStop(0.38, pal[1]);
-            sky.addColorStop(0.74, pal[2]);
-            sky.addColorStop(1, "#09070c");
-            ctx.fillStyle = sky;
-            ctx.fillRect(0, 0, w, h);
-
-            const sunX = w * (0.34 + ((sceneIdx * 0.16) % 0.36));
-            const sunY = h * 0.31;
-            const sun = ctx.createRadialGradient(sunX, sunY, 24, sunX, sunY, w * 0.72);
-            sun.addColorStop(0, "rgba(255,245,205,0.95)");
-            sun.addColorStop(0.22, "rgba(251,191,36,0.48)");
-            sun.addColorStop(0.62, "rgba(217,119,6,0.14)");
-            sun.addColorStop(1, "rgba(0,0,0,0)");
-            ctx.fillStyle = sun;
-            ctx.fillRect(0, 0, w, h);
-
-            ctx.save();
-            ctx.translate(sunX, sunY);
-            for (let i = 0; i < 10; i++) {
-              const ang = (i / 10) * Math.PI * 2 + sceneIdx * 0.25;
-              ctx.rotate(ang);
-              const beam = ctx.createLinearGradient(0, 0, 0, h * 0.88);
-              beam.addColorStop(0, "rgba(254,240,138,0.15)");
-              beam.addColorStop(1, "rgba(254,240,138,0)");
-              ctx.fillStyle = beam;
-              ctx.beginPath();
-              ctx.moveTo(-26, 0);
-              ctx.lineTo(26, 0);
-              ctx.lineTo(110, h * 0.85);
-              ctx.lineTo(-110, h * 0.85);
-              ctx.closePath();
-              ctx.fill();
-              ctx.rotate(-ang);
-            }
-            ctx.restore();
-
-            ctx.fillStyle = "rgba(18,12,24,0.78)";
-            ctx.beginPath();
-            ctx.moveTo(0, h);
-            ctx.lineTo(0, h * 0.62);
-            ctx.lineTo(w * 0.22, h * 0.47);
-            ctx.lineTo(w * 0.46, h * 0.58);
-            ctx.lineTo(w * 0.72, h * 0.43);
-            ctx.lineTo(w, h * 0.57);
-            ctx.lineTo(w, h);
-            ctx.closePath();
-            ctx.fill();
-
-            ctx.fillStyle = "#0b0811";
-            ctx.fillRect(0, h * 0.75, w, h * 0.25);
-            for (let i = 0; i < 5; i++) {
-              const cx = w * (0.12 + i * 0.19);
-              const ch = h * (0.2 + ((i + sceneIdx) % 2) * 0.05);
-              ctx.fillRect(cx - 26, h * 0.76 - ch, 52, ch);
-              ctx.fillRect(cx - 38, h * 0.76 - ch - 20, 76, 20);
-            }
-
-            for (let i = 0; i < 75; i++) {
-              const px = rand() * w;
-              const py = rand() * h;
-              const r = 2.5 + rand() * 6;
-              ctx.fillStyle = i % 3 === 0 ? "rgba(254,243,199,0.85)" : "rgba(251,146,60,0.7)";
-              ctx.beginPath();
-              ctx.arc(px, py, r, 0, Math.PI * 2);
-              ctx.fill();
-            }
-          } else if (artStyle === "dark-realism") {
-            const bg = ctx.createLinearGradient(0, 0, 0, h);
-            bg.addColorStop(0, "#05070d");
-            bg.addColorStop(0.45, sceneIdx % 2 === 0 ? "#0f172a" : "#1a0b12");
-            bg.addColorStop(1, "#030306");
-            ctx.fillStyle = bg;
-            ctx.fillRect(0, 0, w, h);
-
-            const mx = w * (0.72 - (sceneIdx % 2) * 0.44);
-            const my = h * 0.22;
-            const halo = ctx.createRadialGradient(mx, my, 22, mx, my, w * 0.6);
-            halo.addColorStop(0, "rgba(226,232,240,0.92)");
-            halo.addColorStop(0.18, "rgba(148,163,184,0.32)");
-            halo.addColorStop(0.55, "rgba(127,29,29,0.14)");
-            halo.addColorStop(1, "rgba(0,0,0,0)");
-            ctx.fillStyle = halo;
-            ctx.fillRect(0, 0, w, h);
-
-            ctx.fillStyle = "#06080f";
-            for (let i = 0; i < 18; i++) {
-              const tx = (i / 17) * w;
-              const tw = 44 + rand() * 66;
-              const th = h * (0.45 + rand() * 0.34);
-              ctx.beginPath();
-              ctx.moveTo(tx, h - th);
-              ctx.lineTo(tx - tw, h);
-              ctx.lineTo(tx + tw, h);
-              ctx.closePath();
-              ctx.fill();
-            }
-
-            const pulse = ctx.createRadialGradient(w * 0.5, h * 0.56, 16, w * 0.5, h * 0.56, w * 0.55);
-            pulse.addColorStop(0, "rgba(220,38,38,0.22)");
-            pulse.addColorStop(1, "rgba(0,0,0,0)");
-            ctx.fillStyle = pulse;
-            ctx.fillRect(0, 0, w, h);
-
-            ctx.strokeStyle = "rgba(203,213,225,0.24)";
-            ctx.lineWidth = 2.2;
-            ctx.beginPath();
-            for (let i = 0; i < 85; i++) {
-              const rx = rand() * w;
-              const ry = rand() * h;
-              ctx.moveTo(rx, ry);
-              ctx.lineTo(rx - 14, ry + 56);
-            }
-            ctx.stroke();
-          } else if (artStyle === "vibrant-anime") {
-            const sky = ctx.createLinearGradient(0, 0, w * 0.4, h);
-            if (sceneIdx % 2 === 0) {
-              sky.addColorStop(0, "#12072b");
-              sky.addColorStop(0.36, "#4c1d95");
-              sky.addColorStop(0.68, "#db2777");
-              sky.addColorStop(1, "#0f172a");
-            } else {
-              sky.addColorStop(0, "#0b102c");
-              sky.addColorStop(0.4, "#312e81");
-              sky.addColorStop(0.7, "#06b6d4");
-              sky.addColorStop(1, "#09090b");
-            }
-            ctx.fillStyle = sky;
-            ctx.fillRect(0, 0, w, h);
-
-            const glow = ctx.createRadialGradient(w * 0.5, h * 0.34, 48, w * 0.5, h * 0.34, 520);
-            glow.addColorStop(0, "rgba(245,208,254,0.95)");
-            glow.addColorStop(0.3, "rgba(217,70,239,0.46)");
-            glow.addColorStop(0.65, "rgba(56,189,248,0.18)");
-            glow.addColorStop(1, "rgba(0,0,0,0)");
-            ctx.fillStyle = glow;
-            ctx.fillRect(0, 0, w, h);
-
-            for (let i = 0; i < 12; i++) {
-              const bw = 92 + rand() * 98;
-              const bh = h * (0.24 + rand() * 0.28);
-              const bx = i * (w / 10) - 20;
-              const by = h - bh;
-              ctx.fillStyle = i % 2 === 0 ? "#0d091a" : "#150e2b";
-              ctx.fillRect(bx, by, bw, bh);
-              ctx.fillStyle = i % 2 === 0 ? "rgba(34,211,238,0.7)" : "rgba(232,121,249,0.7)";
-              ctx.fillRect(bx, by, 6, bh);
-              for (let wy = by + 32; wy < h - 80; wy += 48) {
-                if (rand() > 0.35) {
-                  ctx.fillStyle = rand() > 0.5 ? "rgba(56,189,248,0.72)" : "rgba(244,114,182,0.72)";
-                  ctx.fillRect(bx + 20, wy, bw - 40, 12);
-                }
-              }
-            }
-            for (let i = 0; i < 52; i++) {
-              ctx.save();
-              ctx.translate(rand() * w, rand() * h);
-              ctx.rotate(rand() * Math.PI);
-              ctx.fillStyle = i % 2 === 0 ? "rgba(244,114,182,0.85)" : "rgba(167,139,250,0.85)";
-              ctx.beginPath();
-              ctx.ellipse(0, 0, 15, 7, 0, 0, Math.PI * 2);
-              ctx.fill();
-              ctx.restore();
-            }
+          if (artDataUri) {
+            await new Promise((resolve) => {
+              const img = new Image();
+              img.onload = () => {
+                const s = Math.max(w / img.naturalWidth, h / img.naturalHeight);
+                const dw = img.naturalWidth * s;
+                const dh = img.naturalHeight * s;
+                ctx.drawImage(img, (w - dw) / 2, (h - dh) / 2, dw, dh);
+                resolve();
+              };
+              img.onerror = resolve;
+              img.src = artDataUri;
+            });
           } else {
-            const sky = ctx.createLinearGradient(0, 0, 0, h);
-            sky.addColorStop(0, "#1c130d");
-            sky.addColorStop(0.35, sceneIdx % 2 === 0 ? "#452715" : "#292524");
-            sky.addColorStop(0.68, "#92400e");
-            sky.addColorStop(1, "#120c08");
-            ctx.fillStyle = sky;
+            const g = ctx.createLinearGradient(0, 0, 0, h);
+            g.addColorStop(0, "#18181b");
+            g.addColorStop(0.5, "#3b0764");
+            g.addColorStop(1, "#09090b");
+            ctx.fillStyle = g;
             ctx.fillRect(0, 0, w, h);
-
-            const warm = ctx.createRadialGradient(w * 0.52, h * 0.36, 36, w * 0.52, h * 0.36, w * 0.72);
-            warm.addColorStop(0, "rgba(254,243,199,0.84)");
-            warm.addColorStop(0.32, "rgba(217,119,6,0.44)");
-            warm.addColorStop(1, "rgba(0,0,0,0)");
-            ctx.fillStyle = warm;
-            ctx.fillRect(0, 0, w, h);
-
-            for (let i = 0; i < 45; i++) {
-              ctx.fillStyle = i % 3 === 0 ? "rgba(253,230,138,0.13)" : "rgba(120,53,15,0.22)";
-              ctx.beginPath();
-              ctx.ellipse(rand() * w, rand() * h * 0.62, 130 + rand() * 200, 26 + rand() * 44, (rand() - 0.5) * 0.35, 0, Math.PI * 2);
-              ctx.fill();
-            }
-            ctx.fillStyle = "#160e09";
-            ctx.fillRect(0, h * 0.68, w, h * 0.32);
-            ctx.strokeStyle = "rgba(245,158,11,0.32)";
-            ctx.lineWidth = 8;
-            for (let i = 0; i < 3; i++) {
-              ctx.beginPath();
-              ctx.arc(w * (0.2 + i * 0.3), h * 0.66, 135, Math.PI, 0);
-              ctx.stroke();
-            }
           }
 
-          // Color grade & cinema vignette
+          // Color grade & cinema vignette for broadcast legibility
           ctx.save();
           if (colorGrade === "warm-gold") {
             ctx.globalCompositeOperation = "soft-light";
-            ctx.fillStyle = "rgba(251,191,36,0.28)";
+            ctx.fillStyle = "rgba(251,191,36,0.22)";
             ctx.fillRect(0, 0, w, h);
           } else if (colorGrade === "cold-noir") {
             ctx.globalCompositeOperation = "color";
-            ctx.fillStyle = "rgba(30,58,138,0.32)";
+            ctx.fillStyle = "rgba(30,58,138,0.24)";
             ctx.fillRect(0, 0, w, h);
           } else if (colorGrade === "neon-vivid") {
             ctx.globalCompositeOperation = "overlay";
             const g = ctx.createLinearGradient(0, 0, w, h);
-            g.addColorStop(0, "rgba(168,85,247,0.28)");
-            g.addColorStop(1, "rgba(236,72,153,0.28)");
+            g.addColorStop(0, "rgba(168,85,247,0.22)");
+            g.addColorStop(1, "rgba(236,72,153,0.22)");
             ctx.fillStyle = g;
             ctx.fillRect(0, 0, w, h);
           }
           ctx.restore();
 
-          const vig = ctx.createRadialGradient(w * 0.5, h * 0.5, w * 0.28, w * 0.5, h * 0.5, h * 0.66);
+          const vig = ctx.createRadialGradient(w * 0.5, h * 0.5, w * 0.26, w * 0.5, h * 0.5, h * 0.68);
           vig.addColorStop(0, "rgba(0,0,0,0)");
-          vig.addColorStop(1, "rgba(0,0,0,0.62)");
+          vig.addColorStop(1, "rgba(0,0,0,0.58)");
           ctx.fillStyle = vig;
           ctx.fillRect(0, 0, w, h);
 
-          return canvas.toDataURL("image/png");
+          return canvas.toDataURL("image/jpeg", 0.92);
         },
-        { artStyle, colorGrade, sceneIdx, seed },
+        { artDataUri, colorGrade },
       );
-      const p = join(workDir, `scene-bg-${sceneIdx}.png`);
+      const p = join(workDir, `scene-bg-${sceneIdx}.jpg`);
       writeFileSync(p, Buffer.from(dataUrl.split(",")[1], "base64"));
       bgPaths.push(p);
     }
