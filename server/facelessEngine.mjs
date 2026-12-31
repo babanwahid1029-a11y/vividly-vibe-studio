@@ -99,6 +99,7 @@ export const NEURAL_VOICE_MAP = {
 };
 
 export const FACELESS_SCRIPT_BANK = [
+  // === MYTHOLOGY (Cinematic 4K · Christopher Deep Cinematic · Olympus Rise) ===
   {
     niche: "Mythology",
     artStyle: "cinematic-4k",
@@ -117,6 +118,59 @@ export const FACELESS_SCRIPT_BANK = [
     tags: ["#mythology", "#greekmythology", "#ancientgods", "#storytime"],
   },
   {
+    niche: "Mythology",
+    artStyle: "cinematic-4k",
+    captionStyle: "bold-yellow",
+    colorGrade: "warm-gold",
+    voicePersona: "deep-cinematic",
+    musicTrack: "olympus-rise",
+    title: "Why Poseidon Sank Atlantis in One Night",
+    hook: "One broken oath erased a golden empire beneath the sea…",
+    scenes: [
+      "Atlantis stood as a golden fortress of bronze rings, crystal canals, and endless wealth.",
+      "Every decade its kings swore a sacred oath before Poseidon's towering sea temple.",
+      "When pride blinded their rulers, they marched to conquer Athens and mocked the ocean god.",
+      "In a single night of earthquakes and tidal waves, Poseidon pulled Atlantis beneath the abyss forever.",
+    ],
+    tags: ["#mythology", "#atlantis", "#poseidon", "#ancientmyths"],
+  },
+  {
+    niche: "Mythology",
+    artStyle: "cinematic-4k",
+    captionStyle: "bold-yellow",
+    colorGrade: "cinematic",
+    voicePersona: "deep-cinematic",
+    musicTrack: "olympus-rise",
+    title: "The Secret Weapon Hades Used to Win the War",
+    hook: "This invisible relic defeated the Titans before dawn…",
+    scenes: [
+      "Before Zeus ever held the thunderbolt, the Cyclopes forged an even deadlier secret relic.",
+      "The Helm of Darkness turned Hades completely invisible to both mortals and immortal Titans.",
+      "Slipping silently behind enemy lines, he shattered the Titans' weapons before sunrise.",
+      "Without Hades' unseen shadow strike, Olympus would never have ruled the heavens.",
+    ],
+    tags: ["#mythology", "#hades", "#greekmyths", "#legends"],
+  },
+  {
+    niche: "Mythology",
+    artStyle: "cinematic-4k",
+    captionStyle: "bold-yellow",
+    colorGrade: "warm-gold",
+    voicePersona: "deep-cinematic",
+    musicTrack: "olympus-rise",
+    title: "The Curse of Prometheus and the Stolen Fire",
+    hook: "One forbidden spark gave humanity everything and cost him eternity…",
+    scenes: [
+      "When humanity shivered in endless winter, Zeus forbade the gods from sharing sacred fire.",
+      "Prometheus climbed Mount Olympus under storm clouds and hid a single glowing ember in a reed.",
+      "With that stolen spark, mortals forged iron, lit cities, and rose beyond the beasts.",
+      "Enraged, Zeus chained Prometheus to the cliffs of Caucasus—yet the fire could never be taken back.",
+    ],
+    tags: ["#mythology", "#prometheus", "#zeus", "#epicstories"],
+  },
+
+  // === SCARY STORIES (Dark Realism · Ryan Suspense Thriller · Midnight Fog) ===
+  {
     niche: "Scary Stories",
     artStyle: "dark-realism",
     captionStyle: "crimson-thriller",
@@ -133,6 +187,59 @@ export const FACELESS_SCRIPT_BANK = [
     ],
     tags: ["#scarystories", "#horrortok", "#creepy", "#truescary"],
   },
+  {
+    niche: "Scary Stories",
+    artStyle: "dark-realism",
+    captionStyle: "crimson-thriller",
+    colorGrade: "cold-noir",
+    voicePersona: "suspense",
+    musicTrack: "midnight-fog",
+    title: "Never Answer the Knock After Midnight",
+    hook: "It sounded exactly like my sister's voice on the porch…",
+    scenes: [
+      "Three slow knocks echoed across the wooden porch while freezing wind rattled the pines.",
+      "My sister's voice begged me to unlock the deadbolt because she had lost her house keys.",
+      "My hand was already turning the brass lock when my phone suddenly lit up with a video call.",
+      "It was my sister calling from her dorm two hundred miles away—whispering not to open the door.",
+    ],
+    tags: ["#scarystories", "#horrorstory", "#midnight", "#creepy"],
+  },
+  {
+    niche: "Scary Stories",
+    artStyle: "dark-realism",
+    captionStyle: "crimson-thriller",
+    colorGrade: "cold-noir",
+    voicePersona: "suspense",
+    musicTrack: "midnight-fog",
+    title: "The Last Subway Train That Never Stopped",
+    hook: "Five passengers boarded at 11:59 PM—only four stepped off…",
+    scenes: [
+      "On a storm-soaked Friday night, I stepped onto the final midnight train with four silent riders.",
+      "Halfway through the tunnel, every bulb flickered out and the digital station signs went blank.",
+      "A cold voice whispered my childhood street address from the empty seat directly across from me.",
+      "When the steel doors finally hissed open, the platform clock showed three hours had vanished.",
+    ],
+    tags: ["#scarystories", "#creepypasta", "#paranormal", "#thriller"],
+  },
+  {
+    niche: "Scary Stories",
+    artStyle: "dark-realism",
+    captionStyle: "crimson-thriller",
+    colorGrade: "cold-noir",
+    voicePersona: "suspense",
+    musicTrack: "midnight-fog",
+    title: "The Forest Ranger Who Found a Staircase",
+    hook: "Rangers have one strict rule deep in the woods: never climb it…",
+    scenes: [
+      "Seven miles off the nearest trail, a veteran park ranger spotted pristine stone stairs in the fog.",
+      "No ruined walls, no foundation—just twelve polished steps rising straight into the dead pine trees.",
+      "Every radio channel dissolved into static the moment his boot touched the bottom stone step.",
+      "Search teams found his compass spinning wildly beside the empty clearing two mornings later.",
+    ],
+    tags: ["#scarystories", "#unexplained", "#mystery", "#horrortok"],
+  },
+
+  // === ANIME STORIES (Vibrant Anime · Andrew Viral Hook · Tokyo 2AM) ===
   {
     niche: "Anime Stories",
     artStyle: "vibrant-anime",
@@ -151,6 +258,42 @@ export const FACELESS_SCRIPT_BANK = [
     tags: ["#animestory", "#animeedit", "#cyberpunk", "#viralstory"],
   },
   {
+    niche: "Anime Stories",
+    artStyle: "vibrant-anime",
+    captionStyle: "neon-violet",
+    colorGrade: "neon-vivid",
+    voicePersona: "story-emma",
+    musicTrack: "tokyo-2am",
+    title: "The Girl Who Remembered Tomorrow",
+    hook: "She had sixty seconds to rewrite the city's destiny…",
+    scenes: [
+      "Every night the express train crossed the sakura bridge, Hana saw tomorrow's disaster first.",
+      "Tonight her vision showed the central tower shattering right above the glowing lantern festival.",
+      "Sprinting across rain-slicked neon rooftops, she raced the final bell with sparks trailing her heels.",
+      "One heartbeat before midnight, she caught the falling core and saved ten thousand lives.",
+    ],
+    tags: ["#animestory", "#anime", "#shonen", "#storytime"],
+  },
+  {
+    niche: "Anime Stories",
+    artStyle: "vibrant-anime",
+    captionStyle: "neon-violet",
+    colorGrade: "neon-vivid",
+    voicePersona: "viral-hook",
+    musicTrack: "momentum-hook",
+    title: "The Shadow Hacker Who Shut Down the Sky",
+    hook: "One line of code broke the invincible empire in three seconds…",
+    scenes: [
+      "In the year 2099, an orbital AI controlled every neon gate, memory chip, and citizen in Tokyo.",
+      "High on a forgotten billboard tower, a masked teenager plugged in an antique silver deck.",
+      "While hunter drones closed in from every direction, his fingers flew across the final firewall.",
+      "At midnight every hologram went dark, and for the first time in fifty years, the city saw real stars.",
+    ],
+    tags: ["#animestory", "#cyberpunk", "#scifi", "#viral"],
+  },
+
+  // === HISTORY (Classical Oil Painting · Sonia Documentary · Lost Horizon) ===
+  {
     niche: "History",
     artStyle: "oil-painting",
     captionStyle: "minimal-white",
@@ -168,11 +311,47 @@ export const FACELESS_SCRIPT_BANK = [
     tags: ["#history", "#ancienthistory", "#historyfacts", "#documentary"],
   },
   {
+    niche: "History",
+    artStyle: "oil-painting",
+    captionStyle: "minimal-white",
+    colorGrade: "warm-gold",
+    voicePersona: "documentary",
+    musicTrack: "lost-horizon",
+    title: "One Lone Soldier Who Held Back an Entire Army",
+    hook: "One wooden bridge stood between an army and total defeat…",
+    scenes: [
+      "At Stamford Bridge in 1066, an exhausted northern army faced a sudden English charge.",
+      "A single towering warrior stepped onto the narrow timber crossing armed only with a battle axe.",
+      "For nearly an hour he turned back wave after wave while his comrades formed a shield wall.",
+      "Even his fiercest enemies recorded his bravery in royal chronicles centuries after the battle.",
+    ],
+    tags: ["#history", "#medievalhistory", "#warriors", "#historyfacts"],
+  },
+  {
+    niche: "History",
+    artStyle: "oil-painting",
+    captionStyle: "minimal-white",
+    colorGrade: "warm-gold",
+    voicePersona: "documentary",
+    musicTrack: "lost-horizon",
+    title: "The Secret Code That Built Ancient Rome's Concrete",
+    hook: "Two thousand years later, Roman harbors still outlast modern steel…",
+    scenes: [
+      "Modern concrete crumbles within decades, yet Roman sea walls stand unbroken after two millennia.",
+      "For centuries engineers wondered why ocean waves actually made Roman stone stronger over time.",
+      "Scientists recently discovered Roman builders mixed volcanic ash with hot quicklime crystals.",
+      "Whenever a crack forms and seawater enters, the ancient stone literally heals itself shut.",
+    ],
+    tags: ["#history", "#romanempire", "#ancientsecrets", "#facts"],
+  },
+
+  // === FAMOUS HEISTS (Dark Realism · Eric True Crime · Momentum Hook) ===
+  {
     niche: "Famous Heists",
     artStyle: "dark-realism",
     captionStyle: "bold-yellow",
     colorGrade: "cold-noir",
-    voicePersona: "viral-hook",
+    voicePersona: "crime-eric",
     musicTrack: "momentum-hook",
     title: "The 100-Million Diamond Vault Trick",
     hook: "They beat ten layers of security with a roll of hairspray…",
@@ -184,6 +363,42 @@ export const FACELESS_SCRIPT_BANK = [
     ],
     tags: ["#famousheists", "#truecrime", "#mystery", "#storytime"],
   },
+  {
+    niche: "Famous Heists",
+    artStyle: "dark-realism",
+    captionStyle: "bold-yellow",
+    colorGrade: "cold-noir",
+    voicePersona: "crime-eric",
+    musicTrack: "momentum-hook",
+    title: "The 500-Million Museum Heist Never Solved",
+    hook: "Two fake police officers walked out with masterpieces in 81 minutes…",
+    scenes: [
+      "After midnight in Boston, two men in police uniforms buzzed a quiet museum's side door.",
+      "Claiming they were answering a disturbance call, they convinced the night guard to step aside.",
+      "In eighty-one minutes they cut thirteen priceless Rembrandt and Vermeer canvases from their frames.",
+      "More than thirty years later, the empty frames still hang on the wall waiting for their return.",
+    ],
+    tags: ["#famousheists", "#unsolved", "#truecrime", "#history"],
+  },
+  {
+    niche: "Famous Heists",
+    artStyle: "dark-realism",
+    captionStyle: "bold-yellow",
+    colorGrade: "cold-noir",
+    voicePersona: "crime-eric",
+    musicTrack: "momentum-hook",
+    title: "The Tunnel Dug Straight Under a Central Bank",
+    hook: "A fake landscaping company hid a 250-foot secret tunnel…",
+    scenes: [
+      "Three blocks from Brazil's Central Bank, polite newcomers opened a quiet synthetic grass shop.",
+      "Every week trucks hauled away bags of dirt while neighbors praised their busy business.",
+      "Hidden beneath the shop floor was an air-conditioned tunnel reinforced with timber and steel.",
+      "Over one weekend they broke straight through the vault floor and vanished with seventy million dollars.",
+    ],
+    tags: ["#famousheists", "#heist", "#mystery", "#mindblown"],
+  },
+
+  // === VIRAL STORIES (Cinematic 4K · Brian / Guy · Momentum Hook) ===
   {
     niche: "Viral Stories",
     artStyle: "cinematic-4k",
@@ -200,6 +415,40 @@ export const FACELESS_SCRIPT_BANK = [
       "Six months later that four-dollar find auctioned for over two million dollars.",
     ],
     tags: ["#viralstory", "#didyouknow", "#mindblown", "#storytime"],
+  },
+  {
+    niche: "Viral Stories",
+    artStyle: "cinematic-4k",
+    captionStyle: "bold-yellow",
+    colorGrade: "cinematic",
+    voicePersona: "news-punch",
+    musicTrack: "momentum-hook",
+    title: "The Man Who Survived Being Struck by Lightning Seven Times",
+    hook: "Statistically the odds were one in a septillion…",
+    scenes: [
+      "Virginia park ranger Roy Sullivan lived a quiet life until a watchtower bolt struck him in 1942.",
+      "Over the next thirty-five years, lightning chased him inside trucks, fishing boats, and his own yard.",
+      "Seven separate strikes burned his hat, melted his boots, and entered the Guinness World Records.",
+      "Against unimaginable odds, he walked away from every single bolt and lived to tell the tale.",
+    ],
+    tags: ["#viralstory", "#unbelievable", "#facts", "#didyouknow"],
+  },
+  {
+    niche: "Viral Stories",
+    artStyle: "cinematic-4k",
+    captionStyle: "minimal-white",
+    colorGrade: "warm-gold",
+    voicePersona: "warm-storyteller",
+    musicTrack: "tokyo-2am",
+    title: "The Message in a Bottle Found 132 Years Later",
+    hook: "Thrown from a German ship in 1886—discovered on an Australian beach…",
+    scenes: [
+      "Walking barefoot along a quiet Australian dune, a beachcomber spotted an antique glass gin bottle.",
+      "Curled tightly inside was a damp printed note tied with string, dated June twelfth, 1886.",
+      "Maritime museums traced it back to a German sailing barque conducting an ocean current experiment.",
+      "After drifting across open oceans for 132 years, it became the oldest message in a bottle ever found.",
+    ],
+    tags: ["#viralstory", "#ocean", "#history", "#amazing"],
   },
 ];
 
@@ -264,12 +513,19 @@ export async function synthesizeNeuralVoice(text, personaId = "deep-cinematic") 
     return { filePath: cacheWavPath, contentType: "audio/wav", engine: "neural-cache", voiceLabel: profile.label };
   }
 
-  // Primary: Free Microsoft Neural AI Voice (msedge-tts with 2-attempt retry -> FFmpeg broadcast-loud 48kHz stereo PCM WAV)
-  for (let attempt = 0; attempt < 2; attempt++) {
+  // Primary: Free Microsoft Neural AI Voice (primary voice x2 retries -> reliable backup Neural voice -> offline SAPI5 only if no internet)
+  const neuralAttempts = [
+    { voice: profile.voice, rate: profile.rate, pitch: profile.pitch },
+    { voice: profile.voice, rate: profile.rate, pitch: profile.pitch },
+    { voice: "en-US-ChristopherNeural", rate: "-4%", pitch: "-3Hz" },
+    { voice: "en-GB-RyanNeural", rate: "-4%", pitch: "-3Hz" },
+  ];
+  for (let attempt = 0; attempt < neuralAttempts.length; attempt++) {
+    const cur = neuralAttempts[attempt];
     try {
       const tts = new MsEdgeTTS();
-      await tts.setMetadata(profile.voice, OUTPUT_FORMAT.AUDIO_24KHZ_96KBITRATE_MONO_MP3);
-      const { audioStream } = tts.toStream(cleanText, { rate: profile.rate, pitch: profile.pitch });
+      await tts.setMetadata(cur.voice, OUTPUT_FORMAT.AUDIO_24KHZ_96KBITRATE_MONO_MP3);
+      const { audioStream } = tts.toStream(cleanText, { rate: cur.rate, pitch: cur.pitch });
       const chunks = [];
       for await (const chunk of audioStream) chunks.push(chunk);
       const buf = Buffer.concat(chunks);
@@ -308,7 +564,7 @@ export async function synthesizeNeuralVoice(text, personaId = "deep-cinematic") 
       } catch {
         /* ignore */
       }
-      if (attempt === 0) await new Promise((r) => setTimeout(r, 350));
+      await new Promise((r) => setTimeout(r, 300));
     }
   }
 
@@ -1262,9 +1518,15 @@ export async function renderFacelessEpisodeOnServer({
     const ttTags = Array.from(new Set([...userTags, "#fyp", "#foryou", nicheTag, "#storytime", "#faceless"])).slice(0, 13);
     const cleanYtHandle = String(youtubeHandle || "@VividlyVibe-16").replace(/^@+/, "");
     const cleanTitle = String(title || "Faceless Story").trim();
+    const ttCta =
+      totalParts > 1 && partNumber === totalParts
+        ? `Did you see that finale coming?! Follow ${watermark} for tomorrow's new 3-part story 👇`
+        : totalParts > 1 && partNumber === 2
+          ? `Plot twist hits hard! Follow ${watermark} for the Part 3 Finale 👇`
+          : `Wait for the ending! Follow ${watermark} for Part 2 👇`;
     const social = {
       youtubeTitle: `${cleanTitle} #Shorts ${userTags.slice(0, 3).join(" ")}`.trim().slice(0, 99),
-      tiktokCaption: `${cleanTitle} — Wait for the ending! Follow ${watermark} for Part 2 👇 ${ttTags.join(" ")}`.slice(0, 400),
+      tiktokCaption: `${cleanTitle} — ${ttCta} ${ttTags.join(" ")}`.slice(0, 400),
       description: `✨ ${cleanTitle}\n\n${scenes.join(" ")}\n\n🔔 Subscribe for daily faceless stories:\nhttps://www.youtube.com/@${cleanYtHandle}?sub_confirmation=1\n\n${ytTags.join(" ")}`,
       hashtags: ytTags,
       tiktokHashtags: ttTags,

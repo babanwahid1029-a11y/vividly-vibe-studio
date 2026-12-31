@@ -488,7 +488,7 @@ async function executeFacelessAutopilotJob(job, payload = {}) {
 
   let picked = null;
   let partNumber = 1;
-  if (useMultiPart && !payload.title && hist.activeArc && hist.activeArc.nextPart <= hist.activeArc.totalParts) {
+  if (useMultiPart && !payload.title && !payload.niche && hist.activeArc && hist.activeArc.nextPart <= hist.activeArc.totalParts) {
     picked = FACELESS_SCRIPT_BANK.find((s) => s.title === hist.activeArc.baseTitle) || null;
     if (picked) {
       partNumber = hist.activeArc.nextPart;
@@ -507,7 +507,7 @@ async function executeFacelessAutopilotJob(job, payload = {}) {
     partNumber = Number(payload.partNumber || 1);
   }
 
-  const niche = payload.niche || picked.niche;
+  const niche = picked.niche || payload.niche;
   const baseTitle = payload.title || picked.title;
   const partSuffix = useMultiPart ? (partNumber === totalParts ? ` (Part ${partNumber} Finale)` : ` (Part ${partNumber})`) : "";
   const title = baseTitle.includes("(Part ") ? baseTitle : `${baseTitle}${partSuffix}`;
@@ -540,7 +540,7 @@ async function executeFacelessAutopilotJob(job, payload = {}) {
     ];
   }
 
-  if (useMultiPart && !payload.title) {
+  if (useMultiPart && shouldPublish && !payload.title) {
     saveFacelessActiveArc(
       partNumber < totalParts
         ? { baseTitle: picked.title, niche, nextPart: partNumber + 1, totalParts }
