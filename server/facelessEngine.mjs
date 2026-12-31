@@ -43,9 +43,9 @@ export const NEURAL_VOICE_MAP = {
     sample: "At three twelve AM, the hallway camera detected footsteps outside my locked door.",
   },
   "viral-hook": {
-    voice: "en-US-AndrewMultilingualNeural",
-    rate: "+5%",
-    pitch: "+2Hz",
+    voice: "en-US-AndrewNeural",
+    rate: "+4%",
+    pitch: "+0Hz",
     sapiVoice: "Microsoft David Desktop",
     sapiRate: 1,
     label: "Andrew · Viral Hook",
@@ -79,9 +79,9 @@ export const NEURAL_VOICE_MAP = {
     sample: "Scientists just discovered something under the ocean that rewrites human history.",
   },
   "story-emma": {
-    voice: "en-US-EmmaMultilingualNeural",
+    voice: "en-US-AriaNeural",
     rate: "+0%",
-    pitch: "+1Hz",
+    pitch: "+0Hz",
     sapiVoice: "Microsoft Zira Desktop",
     sapiRate: 0,
     label: "Emma · Expressive Story",
@@ -495,33 +495,62 @@ async function probeAudioDuration(filePath) {
 /**
  * Synthesizes natural, 100% free no-copyright neural voice audio as broadcast-loud 48kHz Stereo PCM WAV
  * (100% guaranteed to decode cleanly in Web Audio AudioContext AND HTML5 <audio> across all browsers!)
- * with disk caching and automatic offline Windows SAPI5 fallback.
+ * with disk caching and strict voice-consistency locking (never poisons cache with a mismatched voice!).
  */
-export async function synthesizeNeuralVoice(text, personaId = "deep-cinematic") {
+export async function synthesizeNeuralVoice(text, personaId = "deep-cinematic", opts = {}) {
   ensureFacelessDirs();
   const cleanText = String(text || "").replace(/\s+/g, " ").trim();
   if (!cleanText) throw new Error("Voice text is empty.");
 
+  const { strictVoice = false, overrideSpec = null } = opts || {};
   const profile = NEURAL_VOICE_MAP[personaId] || NEURAL_VOICE_MAP["deep-cinematic"];
-  const key = createHash("sha1")
-    .update(`wav48|${profile.voice}|${profile.rate}|${profile.pitch}|${cleanText}`)
-    .digest("hex");
-  const cacheWavPath = join(FACELESS_TTS_CACHE_DIR, `${key}.wav`);
-  const tmpMp3Path = join(FACELESS_TTS_CACHE_DIR, `${key}.tmp.mp3`);
+  const primarySpec = overrideSpec || { voice: profile.voice, rate: profile.rate, pitch: profile.pitch };
 
-  if (existsSync(cacheWavPath) && statSync(cacheWavPath).size > 2000) {
-    return { filePath: cacheWavPath, contentType: "audio/wav", engine: "neural-cache", voiceLabel: profile.label };
+  const buildCachePath = (spec) => {
+    const key = createHash("sha1")
+      .update(`wav48v2|${spec.voice}|${spec.rate}|${spec.pitch}|${cleanText}`)
+      .digest("hex");
+    return {
+      key,
+      cacheWavPath: join(FACELESS_TTS_CACHE_DIR, `${key}.wav`),
+      tmpMp3Path: join(FACELESS_TTS_CACHE_DIR, `${key}.tmp.mp3`),
+    };
+  };
+
+  const primaryCache = buildCachePath(primarySpec);
+  if (existsSync(primaryCache.cacheWavPath) && statSync(primaryCache.cacheWavPath).size > 2000) {
+    return {
+      filePath: primaryCache.cacheWavPath,
+      contentType: "audio/wav",
+      engine: "neural-cache",
+      voiceName: primarySpec.voice,
+      voiceLabel: profile.label,
+    };
   }
 
-  // Primary: Free Microsoft Neural AI Voice (primary voice x2 retries -> reliable backup Neural voice -> offline SAPI5 only if no internet)
-  const neuralAttempts = [
-    { voice: profile.voice, rate: profile.rate, pitch: profile.pitch },
-    { voice: profile.voice, rate: profile.rate, pitch: profile.pitch },
-    { voice: "en-US-ChristopherNeural", rate: "-4%", pitch: "-3Hz" },
-    { voice: "en-GB-RyanNeural", rate: "-4%", pitch: "-3Hz" },
-  ];
+  // Primary: Free Microsoft Neural AI Voice.
+  // In strictVoice mode (used during episode renders), retry ONLY the exact locked voice so an episode never switches narrators mid-video.
+  const neuralAttempts = strictVoice
+    ? [primarySpec, primarySpec, primarySpec]
+    : [
+        primarySpec,
+        primarySpec,
+        { voice: "en-US-ChristopherNeural", rate: "-4%", pitch: "-3Hz" },
+        { voice: "en-GB-RyanNeural", rate: "-4%", pitch: "-3Hz" },
+      ];
+
   for (let attempt = 0; attempt < neuralAttempts.length; attempt++) {
     const cur = neuralAttempts[attempt];
+    const targetCache = buildCachePath(cur);
+    if (attempt > 0 && existsSync(targetCache.cacheWavPath) && statSync(targetCache.cacheWavPath).size > 2000) {
+      return {
+        filePath: targetCache.cacheWavPath,
+        contentType: "audio/wav",
+        engine: "neural-cache",
+        voiceName: cur.voice,
+        voiceLabel: profile.label,
+      };
+    }
     try {
       const tts = new MsEdgeTTS();
       await tts.setMetadata(cur.voice, OUTPUT_FORMAT.AUDIO_24KHZ_96KBITRATE_MONO_MP3);
@@ -530,13 +559,13 @@ export async function synthesizeNeuralVoice(text, personaId = "deep-cinematic") 
       for await (const chunk of audioStream) chunks.push(chunk);
       const buf = Buffer.concat(chunks);
       if (buf.length > 1000) {
-        writeFileSync(tmpMp3Path, buf);
+        writeFileSync(targetCache.tmpMp3Path, buf);
         const conv = await runFfmpeg(
           [
             "-hide_banner",
             "-y",
             "-i",
-            tmpMp3Path,
+            targetCache.tmpMp3Path,
             "-af",
             "loudnorm=I=-14:TP=-1.5:LRA=9",
             "-ar",
@@ -545,31 +574,42 @@ export async function synthesizeNeuralVoice(text, personaId = "deep-cinematic") 
             "2",
             "-c:a",
             "pcm_s16le",
-            cacheWavPath,
+            targetCache.cacheWavPath,
           ],
           20_000,
         );
         try {
-          rmSync(tmpMp3Path, { force: true });
+          rmSync(targetCache.tmpMp3Path, { force: true });
         } catch {
           /* ignore */
         }
-        if (conv.code === 0 && existsSync(cacheWavPath) && statSync(cacheWavPath).size > 2000) {
-          return { filePath: cacheWavPath, contentType: "audio/wav", engine: "neural", voiceLabel: profile.label };
+        if (conv.code === 0 && existsSync(targetCache.cacheWavPath) && statSync(targetCache.cacheWavPath).size > 2000) {
+          return {
+            filePath: targetCache.cacheWavPath,
+            contentType: "audio/wav",
+            engine: "neural",
+            voiceName: cur.voice,
+            voiceLabel: profile.label,
+          };
         }
       }
     } catch {
       try {
-        rmSync(tmpMp3Path, { force: true });
+        rmSync(targetCache.tmpMp3Path, { force: true });
       } catch {
         /* ignore */
       }
-      await new Promise((r) => setTimeout(r, 300));
+      await new Promise((r) => setTimeout(r, 350 * (attempt + 1)));
     }
   }
 
-  // Offline Fallback: Windows SAPI5 System.Speech -> 48kHz Stereo WAV
-  const tmpRawWav = join(FACELESS_TTS_CACHE_DIR, `${key}.raw.wav`);
+  if (strictVoice) {
+    throw new Error(`Strict neural voice synthesis failed for ${primarySpec.voice}`);
+  }
+
+  // Offline Fallback: Windows SAPI5 System.Speech -> 48kHz Stereo WAV (cached under its own SAPI key, never primary neural key!)
+  const sapiCache = buildCachePath({ voice: `sapi:${profile.sapiVoice}`, rate: String(profile.sapiRate), pitch: "0" });
+  const tmpRawWav = join(FACELESS_TTS_CACHE_DIR, `${sapiCache.key}.raw.wav`);
   const safeText = cleanText.replace(/'/g, "''");
   const psScript = `Add-Type -AssemblyName System.Speech; $s = New-Object System.Speech.Synthesis.SpeechSynthesizer; try { $s.SelectVoice('${profile.sapiVoice}') } catch {}; $s.Rate = ${profile.sapiRate}; $s.SetOutputToWaveFile('${tmpRawWav.replace(/'/g, "''")}'); $s.Speak('${safeText}'); $s.Dispose()`;
   await new Promise((resolve) => {
@@ -580,7 +620,7 @@ export async function synthesizeNeuralVoice(text, personaId = "deep-cinematic") 
 
   if (existsSync(tmpRawWav) && statSync(tmpRawWav).size > 1000) {
     await runFfmpeg(
-      ["-hide_banner", "-y", "-i", tmpRawWav, "-af", "loudnorm=I=-14:TP=-1.5:LRA=9", "-ar", "48000", "-ac", "2", "-c:a", "pcm_s16le", cacheWavPath],
+      ["-hide_banner", "-y", "-i", tmpRawWav, "-af", "loudnorm=I=-14:TP=-1.5:LRA=9", "-ar", "48000", "-ac", "2", "-c:a", "pcm_s16le", sapiCache.cacheWavPath],
       20_000,
     );
     try {
@@ -588,8 +628,14 @@ export async function synthesizeNeuralVoice(text, personaId = "deep-cinematic") 
     } catch {
       /* ignore */
     }
-    if (existsSync(cacheWavPath) && statSync(cacheWavPath).size > 2000) {
-      return { filePath: cacheWavPath, contentType: "audio/wav", engine: "windows-sapi", voiceLabel: profile.label };
+    if (existsSync(sapiCache.cacheWavPath) && statSync(sapiCache.cacheWavPath).size > 2000) {
+      return {
+        filePath: sapiCache.cacheWavPath,
+        contentType: "audio/wav",
+        engine: "windows-sapi",
+        voiceName: `sapi:${profile.sapiVoice}`,
+        voiceLabel: profile.label,
+      };
     }
   }
 
@@ -868,7 +914,7 @@ function fontDataUri(relPath) {
  */
 async function renderFacelessArtAndCaptions(
   workDir,
-  { artStyle, captionStyle, colorGrade, scenes, seed, watermark, sceneDurations, partNumber = 0, totalParts = 0 },
+  { artStyle, captionStyle, colorGrade, scenes, seed, watermark, sceneDurations, sceneSpeechDurations = [], partNumber = 0, totalParts = 0 },
 ) {
   const interUri = fontDataUri("node_modules/@fontsource-variable/inter/files/inter-latin-wght-normal.woff2");
   const html = `<!doctype html><html><head><meta charset="utf-8" /><style>
@@ -1107,19 +1153,31 @@ async function renderFacelessArtAndCaptions(
       bgPaths.push(p);
     }
 
-    // 2. Render crisp 1080x1920 word-by-word highlighted caption overlays timed to exact voice duration!
+    // 2. Render crisp 1080x1920 word-by-word highlighted caption overlays timed tightly to spoken syllables!
     const sceneCaptionCues = [];
     for (let sceneIdx = 0; sceneIdx < scenes.length; sceneIdx++) {
-      const words = String(scenes[sceneIdx] || "").trim().split(/\s+/).filter(Boolean);
-      const dur = sceneDurations[sceneIdx] || 4.0;
+      const words = String(scenes[sceneIdx] || "")
+        .replace(/[—–]/g, " ")
+        .trim()
+        .split(/\s+/)
+        .filter((wd) => wd && !/^[-—–•|]+$/.test(wd));
+      const fullDur = sceneDurations[sceneIdx] || 4.0;
+      const speechDur = Math.max(1.2, Math.min(fullDur - 0.12, (sceneSpeechDurations?.[sceneIdx] || fullDur - 0.35)));
       const cues = [];
       const chunkSize = 4;
-      const stepDur = dur / Math.max(1, words.length);
+      // Weight each word's highlight duration proportionally to its spoken character length for natural syllable tracking
+      const weights = words.map((wd) => Math.max(2.5, wd.replace(/[^a-zA-Z0-9]/g, "").length + 1.5));
+      const weightSum = weights.reduce((a, b) => a + b, 0) || 1;
+      let cursor = 0;
 
       for (let wIdx = 0; wIdx < words.length; wIdx++) {
         const chunkIdx = Math.floor(wIdx / chunkSize);
         const visible = words.slice(chunkIdx * chunkSize, chunkIdx * chunkSize + chunkSize);
         const activeInChunk = wIdx - chunkIdx * chunkSize;
+        const wordDur = wIdx === words.length - 1 ? Math.max(0.25, fullDur - cursor) : (weights[wIdx] / weightSum) * speechDur;
+        const cueStart = cursor;
+        const cueEnd = Math.min(fullDur, cursor + wordDur);
+        cursor = cueEnd;
 
         const dataUrl = await page.evaluate(
           ({ visible, activeInChunk, captionStyle, watermark, isLastScene, partNumber, totalParts }) => {
@@ -1235,13 +1293,17 @@ async function renderFacelessArtAndCaptions(
               });
             });
 
-            // Clean brand & follow CTA stamp in safe zone
+            // Clean brand & follow CTA stamp in safe zone (no raw emoji glyphs that can fail to render in headless Chromium)
             ctx.save();
             ctx.textAlign = "center";
             ctx.font = `800 32px ${fontFamily}`;
             ctx.lineWidth = 7;
             ctx.strokeStyle = "rgba(0,0,0,0.85)";
-            const tag = isLastScene ? `FOLLOW & SUBSCRIBE ${watermark} 🔔` : watermark;
+            const nextPartCta =
+              partNumber && totalParts && partNumber < totalParts
+                ? `FOLLOW ${watermark} FOR PART ${partNumber + 1}`
+                : `FOLLOW & SUBSCRIBE ${watermark}`;
+            const tag = isLastScene ? nextPartCta : watermark;
             ctx.strokeText(tag, w / 2, h - 290);
             ctx.fillStyle = isLastScene ? "#fde047" : "rgba(255,255,255,0.68)";
             ctx.fillText(tag, w / 2, h - 290);
@@ -1256,8 +1318,8 @@ async function renderFacelessArtAndCaptions(
         writeFileSync(capPath, Buffer.from(dataUrl.split(",")[1], "base64"));
         cues.push({
           path: capPath,
-          start: Number((wIdx * stepDur).toFixed(3)),
-          end: Number(((wIdx + 1) * stepDur).toFixed(3)),
+          start: Number(cueStart.toFixed(3)),
+          end: Number(cueEnd.toFixed(3)),
         });
       }
       sceneCaptionCues.push(cues);
@@ -1311,28 +1373,97 @@ export async function renderFacelessEpisodeOnServer({
   };
 
   try {
-    // 1. Synthesize (or load custom user) voiceover for every scene & measure exact duration
-    const voiceTracks = [];
-    const sceneDurations = [];
-    let voiceEngineUsed = "neural";
+    // 1. Synthesize (or load custom user) voiceover for every scene with Episode-Level Voice Consistency Lock!
+    // Every single scene in an episode MUST use the exact same narrator voice (zero mid-video voice switching!).
+    const requestedPersona = voicePersona === "my-voice" ? "deep-cinematic" : voicePersona;
+    const requestedProfile = NEURAL_VOICE_MAP[requestedPersona] || NEURAL_VOICE_MAP["deep-cinematic"];
+    const voiceCandidateSpecs = [
+      { voice: requestedProfile.voice, rate: requestedProfile.rate, pitch: requestedProfile.pitch },
+      { voice: "en-US-ChristopherNeural", rate: "-4%", pitch: "-3Hz" },
+      { voice: "en-GB-RyanNeural", rate: "-4%", pitch: "-3Hz" },
+    ];
 
-    for (let i = 0; i < scenes.length; i++) {
-      onProgress?.({ stage: `Synthesizing narrator voice for Scene ${i + 1}/${scenes.length}…`, progress: 0.06 + i * 0.06 });
-      let voicePath = customVoicePaths?.[i] && existsSync(customVoicePaths[i]) ? customVoicePaths[i] : null;
-      if (voicePath) {
-        voiceEngineUsed = "my-voice";
-      } else {
-        const res = await synthesizeNeuralVoice(scenes[i], voicePersona === "my-voice" ? "deep-cinematic" : voicePersona);
-        voicePath = res.filePath;
-        voiceEngineUsed = res.engine;
+    let voiceTracks = [];
+    let sceneDurations = [];
+    let sceneSpeechDurations = [];
+    let voiceEngineUsed = "neural";
+    let lockedVoiceName = requestedProfile.voice;
+
+    const allCustomProvided =
+      scenes.length > 0 && scenes.every((_, idx) => customVoicePaths?.[idx] && existsSync(customVoicePaths[idx]));
+
+    if (allCustomProvided) {
+      voiceEngineUsed = "my-voice";
+      lockedVoiceName = "my-voice";
+      for (let i = 0; i < scenes.length; i++) {
+        onProgress?.({ stage: `Loading your recorded voice for Scene ${i + 1}/${scenes.length}…`, progress: 0.06 + i * 0.06 });
+        const voicePath = customVoicePaths[i];
+        const rawDur = await probeAudioDuration(voicePath);
+        const padded = Math.max(3.8, rawDur + 0.45);
+        const exactFrames = Math.ceil(padded * FPS);
+        const exactDur = exactFrames / FPS;
+        voiceTracks.push({ path: voicePath, rawDur, exactDur, exactFrames });
+        sceneDurations.push(exactDur);
+        sceneSpeechDurations.push(rawDur);
       }
-      const rawDur = await probeAudioDuration(voicePath);
-      // Snap each scene to exact 30fps integer frames with natural 0.45s breathing room (minimum 3.8s per scene)
-      const padded = Math.max(3.8, rawDur + 0.45);
-      const exactFrames = Math.ceil(padded * FPS);
-      const exactDur = exactFrames / FPS;
-      voiceTracks.push({ path: voicePath, rawDur, exactDur, exactFrames });
-      sceneDurations.push(exactDur);
+    } else {
+      let synthesizedAll = false;
+      for (let cIdx = 0; cIdx < voiceCandidateSpecs.length; cIdx++) {
+        const spec = voiceCandidateSpecs[cIdx];
+        try {
+          const tempTracks = [];
+          const tempDurs = [];
+          const tempSpeech = [];
+          let eng = "neural";
+          for (let i = 0; i < scenes.length; i++) {
+            onProgress?.({
+              stage: `Synthesizing consistent narrator (${spec.voice.replace("en-US-", "").replace("en-GB-", "").replace("Neural", "")}) for Scene ${i + 1}/${scenes.length}…`,
+              progress: 0.06 + i * 0.06,
+            });
+            const customPath = customVoicePaths?.[i] && existsSync(customVoicePaths[i]) ? customVoicePaths[i] : null;
+            let voicePath = customPath;
+            if (voicePath) {
+              eng = "my-voice";
+            } else {
+              const res = await synthesizeNeuralVoice(scenes[i], requestedPersona, { strictVoice: true, overrideSpec: spec });
+              voicePath = res.filePath;
+              eng = res.engine;
+            }
+            const rawDur = await probeAudioDuration(voicePath);
+            const padded = Math.max(3.8, rawDur + 0.45);
+            const exactFrames = Math.ceil(padded * FPS);
+            const exactDur = exactFrames / FPS;
+            tempTracks.push({ path: voicePath, rawDur, exactDur, exactFrames });
+            tempDurs.push(exactDur);
+            tempSpeech.push(rawDur);
+          }
+          voiceTracks = tempTracks;
+          sceneDurations = tempDurs;
+          sceneSpeechDurations = tempSpeech;
+          voiceEngineUsed = eng;
+          lockedVoiceName = spec.voice;
+          synthesizedAll = true;
+          break;
+        } catch {
+          // If this neural voice dropped a scene, retry the ENTIRE episode on the next single locked neural voice!
+        }
+      }
+
+      if (!synthesizedAll) {
+        // Last resort offline fallback: synthesize all scenes consistently via Windows SAPI5
+        for (let i = 0; i < scenes.length; i++) {
+          const res = await synthesizeNeuralVoice(scenes[i], requestedPersona, { strictVoice: false });
+          const rawDur = await probeAudioDuration(res.filePath);
+          const padded = Math.max(3.8, rawDur + 0.45);
+          const exactFrames = Math.ceil(padded * FPS);
+          const exactDur = exactFrames / FPS;
+          voiceTracks.push({ path: res.filePath, rawDur, exactDur, exactFrames });
+          sceneDurations.push(exactDur);
+          sceneSpeechDurations.push(rawDur);
+          voiceEngineUsed = res.engine;
+          lockedVoiceName = res.voiceName || "offline";
+        }
+      }
     }
 
     const totalDuration = sceneDurations.reduce((a, b) => a + b, 0);
@@ -1354,6 +1485,7 @@ export async function renderFacelessEpisodeOnServer({
       seed,
       watermark,
       sceneDurations,
+      sceneSpeechDurations,
       partNumber,
       totalParts,
     });
@@ -1534,7 +1666,7 @@ export async function renderFacelessEpisodeOnServer({
 
     const size = statSync(outPath).size;
     onProgress?.({
-      stage: `QA Passed (${qa.width}×${qa.height}, ${qa.duration}s, A/V drift ${qa.avDriftMs}ms, ${qa.meanVolumeDb}dB, voice=${voiceEngineUsed})!`,
+      stage: `QA Passed (${qa.width}×${qa.height}, ${qa.duration}s, A/V drift ${qa.avDriftMs}ms, ${qa.meanVolumeDb}dB, voice=${voiceEngineUsed}:${lockedVoiceName})!`,
       progress: 1,
     });
 
@@ -1545,6 +1677,7 @@ export async function renderFacelessEpisodeOnServer({
       duration: totalDuration,
       sceneDurations,
       voiceEngineUsed,
+      lockedVoiceName,
       qa,
       social,
     };
