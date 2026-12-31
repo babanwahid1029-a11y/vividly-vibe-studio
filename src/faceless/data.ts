@@ -128,9 +128,23 @@ export const ART_STYLES: Array<{
   {
     id: "cinematic-4k",
     name: "Cinematic 4K",
-    subtitle: "Volumetric sunbeams, epic depth & golden embers",
+    subtitle: "Photorealistic sunbeams, epic depth & golden embers",
     badge: "Most Popular",
     gradient: "from-amber-500/30 via-orange-600/20 to-zinc-900",
+  },
+  {
+    id: "3d-pixar",
+    name: "3D Animated (Pixar)",
+    subtitle: "Real-time 3D camera orbit, glowing floating crystals & studio lighting",
+    badge: "3D Engine",
+    gradient: "from-sky-500/35 via-violet-600/30 to-fuchsia-900/40",
+  },
+  {
+    id: "3d-lego",
+    name: "3D Brick World (Lego)",
+    subtitle: "3D isometric stacked blocks, glossy studio rim lights & 3D parallax",
+    badge: "3D Engine",
+    gradient: "from-yellow-500/35 via-red-500/25 to-blue-900/40",
   },
   {
     id: "dark-realism",
@@ -249,15 +263,47 @@ export const VOICE_PERSONAS: Array<{
     badge: "Free Neural AI",
   },
   {
+    id: "news-punch",
+    name: "Guy · Punchy Facts",
+    description: "Free Neural AI energetic narrator for mind-blowing facts & science",
+    pitch: 1.0,
+    rate: 1.04,
+    sampleLine: "Scientists just discovered something under the ocean that rewrites human history.",
+    badge: "Free Neural AI",
+  },
+  {
+    id: "story-emma",
+    name: "Emma · Expressive Story",
+    description: "Free Neural AI warm female narrator for viral & anime stories",
+    pitch: 1.02,
+    rate: 1.0,
+    sampleLine: "She bought a four dollar thrift frame and found a two million dollar masterpiece hidden inside.",
+    badge: "Free Neural AI",
+  },
+  {
+    id: "crime-eric",
+    name: "Eric · True Crime & Heists",
+    description: "Free Neural AI gritty narrator for famous heists & mysteries",
+    pitch: 0.9,
+    rate: 0.95,
+    sampleLine: "They bypassed ten layers of diamond vault security using nothing but a can of hairspray.",
+    badge: "Free Neural AI",
+  },
+  {
     id: "my-voice",
     name: "My Own Voice",
     description: "Record your own voice via mic or upload an MP3/WAV narration",
     pitch: 1.0,
     rate: 1.0,
-    sampleLine: "Record or upload your own voice clip on any scene below.",
+    sampleLine: "Record or upload your own voice sample in the Voice Lab.",
     badge: "Custom Mic",
   },
 ];
+
+export function getStaticVoiceSampleUrl(id: VoicePersonaId): string | null {
+  if (id === "my-voice") return null;
+  return `${import.meta.env.BASE_URL}faceless-voices/${id}.wav`;
+}
 
 export const MUSIC_TRACKS: Array<{
   id: MusicTrackId;
@@ -472,6 +518,64 @@ export function generateScriptForNiche(
     hashtags,
     postCaption: `${picked.hook} Follow @VividlyVibe for Part 2! 👇 ${hashtags}`,
   };
+}
+
+export function generateMultiPartScripts(
+  niche: string,
+  customTopic = "",
+  totalParts = 3,
+): Array<{ partNumber: number; totalParts: number; title: string; hook: string; scenes: [string, string, string, string]; hashtags: string; postCaption: string }> {
+  const base = generateScriptForNiche(niche, customTopic, 0);
+  const subject = customTopic.trim() || base.title;
+  const preset = NICHE_PRESETS.find((n) => n.name.toLowerCase() === niche.toLowerCase());
+  const baseTags = preset ? preset.tags : ["#facelessreels", "#storytime", "#viral", "#shorts", "#fyp"];
+  const hashtags = Array.from(new Set([...USER_DEFAULT_HASHTAGS.split(" "), ...baseTags, "#part1", "#series"])).join(" ");
+
+  const parts: Array<{ partNumber: number; totalParts: number; title: string; hook: string; scenes: [string, string, string, string]; hashtags: string; postCaption: string }> = [
+    {
+      partNumber: 1,
+      totalParts,
+      title: `${subject} (Part 1)`,
+      hook: `Part 1: Everything started with one warning nobody believed…`,
+      scenes: [
+        base.scenes[0],
+        base.scenes[1],
+        `Nobody realized the real threat had already crossed the threshold in the dark.`,
+        `Follow right now for Part 2 — what happened thirty seconds later changed everything.`,
+      ],
+      hashtags,
+      postCaption: `PART 1 of ${totalParts}: ${base.hook} Follow @VividlyVibe for Part 2! 👇 ${hashtags}`,
+    },
+    {
+      partNumber: 2,
+      totalParts,
+      title: `${subject} (Part 2)`,
+      hook: `Part 2: The exact moment everything went wrong…`,
+      scenes: [
+        `Part two — continuing straight from where we left off.`,
+        base.scenes[2],
+        `Every witness froze as the impossible twist unfolded right in front of them.`,
+        `Tap follow for the Part 3 Finale — you will never guess how this ends.`,
+      ],
+      hashtags: hashtags.replace("#part1", "#part2"),
+      postCaption: `PART 2 of ${totalParts}: Things just took an insane turn! Follow @VividlyVibe for Part 3 Finale 👇 ${hashtags.replace("#part1", "#part2")}`,
+    },
+    {
+      partNumber: 3,
+      totalParts,
+      title: `${subject} (Part 3 · Finale)`,
+      hook: `Part 3 Finale: The shocking ending nobody saw coming…`,
+      scenes: [
+        `Part three finale — here is how the legend finally ended.`,
+        base.scenes[3],
+        `To this day, people still debate what really happened in those final moments.`,
+        `Drop your rating from one to ten below and follow for tomorrow's new three-part story.`,
+      ],
+      hashtags: hashtags.replace("#part1", "#part3"),
+      postCaption: `PART 3 FINALE: Did you see that ending coming?! Comment 1–10 & follow @VividlyVibe 👇 ${hashtags.replace("#part1", "#part3")}`,
+    },
+  ];
+  return parts.slice(0, Math.max(1, Math.min(3, totalParts)));
 }
 
 export function buildSrtFromEpisode(ep: Episode): string {

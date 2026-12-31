@@ -16,6 +16,7 @@ import { discoverAndPrepareClips, makeSocialMetadata } from "./discovery.mjs";
 import {
   FACELESS_SCRIPT_BANK,
   NEURAL_VOICE_MAP,
+  normalizeUploadedVoice,
   renderFacelessEpisodeOnServer,
   synthesizeNeuralVoice,
 } from "./facelessEngine.mjs";
@@ -24,6 +25,7 @@ import {
   ensureFacelessDirs,
   loadFacelessConfig,
   loadFacelessHistory,
+  saveFacelessActiveArc,
   saveFacelessConfig,
   upsertFacelessRun,
 } from "./facelessStore.mjs";
@@ -127,9 +129,9 @@ function formatMinutes(total) {
  * Builds 3 to 6 evenly spaced daily publish slots.
  * Supports overnight windows (e.g. 16:00 -> 02:30 local UTC+3 = USA, UK & Canada prime time!).
  */
-function generateDailySlots(minPerDay, maxPerDay, windowStart = "16:00", windowEnd = "02:30") {
-  const lo = Math.max(1, Math.min(6, Number(minPerDay) || 3));
-  const hi = Math.max(lo, Math.min(8, Number(maxPerDay) || 6));
+function generateDailySlots(minPerDay, maxPerDay, windowStart = "14:00", windowEnd = "02:30") {
+  const lo = Math.max(1, Math.min(10, Number(minPerDay) || 6));
+  const hi = Math.max(lo, Math.min(10, Number(maxPerDay) || 10));
   const count = lo + Math.floor(Math.random() * (hi - lo + 1));
   const startMin = parseMinutes(windowStart, 16 * 60);
   let endMin = parseMinutes(windowEnd, 2 * 60 + 30);
@@ -480,20 +482,71 @@ async function executeFacelessAutopilotJob(job, payload = {}) {
   };
   const shouldPublish = payload.publish ?? cfg.autoPublishAfterRender ?? false;
 
-  // Pick a script matching user's preferred niches (or explicit payload.niche)
-  const activeNiches = payload.niche
-    ? [payload.niche]
-    : (payload.niches?.length ? payload.niches : cfg.niches) || [];
-  const pool = activeNiches.length
-    ? FACELESS_SCRIPT_BANK.filter((s) => activeNiches.some((n) => n.toLowerCase() === s.niche.toLowerCase()))
-    : FACELESS_SCRIPT_BANK;
-  const effectivePool = pool.length ? pool : FACELESS_SCRIPT_BANK;
-  const unused = effectivePool.filter((s) => !hist.usedTitles.includes(s.title));
-  const picked = (unused.length ? unused : effectivePool)[Math.floor(Math.random() * (unused.length ? unused.length : effectivePool.length))];
+  // Auto-split stories into sequential Part 1 -> Part 2 -> Part 3 (Finale) cliffhanger arcs!
+  const useMultiPart = payload.multiPartSeries ?? cfg.multiPartSeries ?? true;
+  const totalParts = useMultiPart ? Math.max(2, Math.min(3, Number(payload.partsPerStory ?? cfg.partsPerStory) || 3)) : 1;
+
+  let picked = null;
+  let partNumber = 1;
+  if (useMultiPart && !payload.title && hist.activeArc && hist.activeArc.nextPart <= hist.activeArc.totalParts) {
+    picked = FACELESS_SCRIPT_BANK.find((s) => s.title === hist.activeArc.baseTitle) || null;
+    if (picked) {
+      partNumber = hist.activeArc.nextPart;
+    }
+  }
+  if (!picked) {
+    const activeNiches = payload.niche
+      ? [payload.niche]
+      : (payload.niches?.length ? payload.niches : cfg.niches) || [];
+    const pool = activeNiches.length
+      ? FACELESS_SCRIPT_BANK.filter((s) => activeNiches.some((n) => n.toLowerCase() === s.niche.toLowerCase()))
+      : FACELESS_SCRIPT_BANK;
+    const effectivePool = pool.length ? pool : FACELESS_SCRIPT_BANK;
+    const unused = effectivePool.filter((s) => !hist.usedTitles.some((u) => u.startsWith(s.title)));
+    picked = (unused.length ? unused : effectivePool)[Math.floor(Math.random() * (unused.length ? unused.length : effectivePool.length))];
+    partNumber = Number(payload.partNumber || 1);
+  }
 
   const niche = payload.niche || picked.niche;
-  const title = payload.title || picked.title;
-  const scenes = Array.isArray(payload.scenes) && payload.scenes.length ? payload.scenes : picked.scenes;
+  const baseTitle = payload.title || picked.title;
+  const partSuffix = useMultiPart ? (partNumber === totalParts ? ` (Part ${partNumber} Finale)` : ` (Part ${partNumber})`) : "";
+  const title = baseTitle.includes("(Part ") ? baseTitle : `${baseTitle}${partSuffix}`;
+
+  let scenes;
+  if (Array.isArray(payload.scenes) && payload.scenes.length) {
+    scenes = payload.scenes;
+  } else if (!useMultiPart) {
+    scenes = picked.scenes;
+  } else if (partNumber === 1) {
+    scenes = [
+      picked.scenes[0],
+      picked.scenes[1],
+      "Nobody realized the real twist was already unfolding in the shadows.",
+      "Follow right now for Part 2 — what happened next shocked everyone.",
+    ];
+  } else if (partNumber === 2) {
+    scenes = [
+      "Part two — picking up right where we left off.",
+      picked.scenes[2],
+      "Every single witness froze as the impossible happened right before their eyes.",
+      "Tap follow for the Part 3 Finale — you will never guess how it ends.",
+    ];
+  } else {
+    scenes = [
+      "Part three finale — here is how the story finally ended.",
+      picked.scenes[3],
+      "To this day, people still argue about what really happened in those final seconds.",
+      "Rate this story from one to ten below and follow for tomorrow's new three-part series.",
+    ];
+  }
+
+  if (useMultiPart && !payload.title) {
+    saveFacelessActiveArc(
+      partNumber < totalParts
+        ? { baseTitle: picked.title, niche, nextPart: partNumber + 1, totalParts }
+        : null,
+    );
+  }
   const artStyle = payload.artStyle && payload.artStyle !== "auto"
     ? payload.artStyle
     : cfg.artStyle !== "auto"
@@ -538,6 +591,8 @@ async function executeFacelessAutopilotJob(job, payload = {}) {
     const rendered = await renderFacelessEpisodeOnServer({
       title,
       niche,
+      partNumber: useMultiPart ? partNumber : 0,
+      totalParts: useMultiPart ? totalParts : 0,
       artStyle,
       captionStyle,
       colorGrade,
@@ -924,33 +979,66 @@ function attachMiddleware(middlewares) {
       const text = String(body.text || "").trim();
       const persona = String(body.voicePersona || "deep-cinematic");
       if (!text) return sendJson(res, 400, { error: "Text is required for TTS." });
-      const { filePath, engine, voiceLabel } = await synthesizeNeuralVoice(text, persona);
+      const { filePath, contentType, engine, voiceLabel } = await synthesizeNeuralVoice(text, persona);
       res.setHeader("X-TTS-Engine", engine);
       res.setHeader("X-TTS-Voice", voiceLabel);
       res.setHeader("Access-Control-Expose-Headers", "X-TTS-Engine, X-TTS-Voice");
-      return streamFile(res, filePath, "audio/mpeg");
+      return streamFile(res, filePath, contentType || "audio/wav");
     } catch (err) {
       return sendJson(res, 500, { error: err instanceof Error ? err.message : "TTS failed" });
     }
   });
 
+  middlewares.use("/api/faceless/my-voice-profile", (req, res) => {
+    if (req.method !== "GET") return sendJson(res, 405, { error: "Method not allowed" });
+    ensureFacelessDirs();
+    const masterPath = join(FACELESS_VOICES_DIR, "my-voice-master.wav");
+    if (!existsSync(masterPath)) {
+      return sendJson(res, 200, { hasMaster: false, fileName: null, url: null, size: 0 });
+    }
+    return sendJson(res, 200, {
+      hasMaster: true,
+      fileName: "my-voice-master.wav",
+      url: "/api/faceless/voice/my-voice-master.wav",
+      size: statSync(masterPath).size,
+    });
+  });
+
   middlewares.use("/api/faceless/voice-upload", (req, res) => {
     if (req.method !== "POST") return sendJson(res, 405, { error: "Method not allowed" });
     ensureFacelessDirs();
-    const rawName = String(req.headers["x-voice-filename"] || "my-voice.webm");
+    const rawName = decodeURIComponent(String(req.headers["x-voice-filename"] || "my-voice.webm"));
+    const isMaster = /my-voice-master/i.test(rawName);
     const ext = rawName.match(/\.(webm|wav|mp3|m4a|ogg)$/i)?.[0] || ".webm";
-    const fileName = `my-voice-${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 5)}${ext}`;
-    const targetPath = join(FACELESS_VOICES_DIR, fileName);
-    const out = createWriteStream(targetPath);
-    let size = 0;
-    req.on("data", (chunk) => (size += chunk.length));
+    const tmpRaw = join(FACELESS_VOICES_DIR, `raw-${Date.now().toString(36)}${ext}`);
+    const finalName = isMaster
+      ? "my-voice-master.wav"
+      : `my-voice-${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 5)}.wav`;
+    const finalPath = join(FACELESS_VOICES_DIR, finalName);
+
+    const out = createWriteStream(tmpRaw);
     req.pipe(out);
-    out.on("finish", () => {
-      sendJson(res, 200, {
-        fileName,
-        size,
-        url: `/api/faceless/voice/${encodeURIComponent(fileName)}`,
-      });
+    out.on("finish", async () => {
+      try {
+        const norm = await normalizeUploadedVoice(tmpRaw, finalPath);
+        try {
+          if (existsSync(tmpRaw)) {
+            const { rmSync } = await import("node:fs");
+            rmSync(tmpRaw, { force: true });
+          }
+        } catch {
+          /* ignore */
+        }
+        if (!norm.ok) return sendJson(res, 500, { error: "Could not decode recorded audio." });
+        return sendJson(res, 200, {
+          fileName: finalName,
+          duration: norm.duration,
+          size: statSync(finalPath).size,
+          url: `/api/faceless/voice/${encodeURIComponent(finalName)}`,
+        });
+      } catch (err) {
+        return sendJson(res, 500, { error: err instanceof Error ? err.message : "Voice processing failed" });
+      }
     });
     out.on("error", (err) => sendJson(res, 500, { error: err.message }));
   });

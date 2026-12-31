@@ -16,7 +16,7 @@ import {
   Volume2,
 } from "lucide-react";
 import { apiJson, apiUrl, pollJobUntilDone, type AutopilotJob } from "../lib/autopilot";
-import { ART_STYLES, CAPTION_STYLES, COLOR_GRADES, MUSIC_TRACKS, NICHE_PRESETS, VOICE_PERSONAS } from "./data";
+import { ART_STYLES, CAPTION_STYLES, COLOR_GRADES, MUSIC_TRACKS, NICHE_PRESETS, VOICE_PERSONAS, getStaticVoiceSampleUrl } from "./data";
 import { musicEngine, uploadCustomVoiceClip, voiceEngine } from "./audioEngine";
 import type { MusicTrackId, VoicePersonaId } from "./types";
 
@@ -30,6 +30,8 @@ interface FacelessAutopilotConfig {
   musicVolume: number;
   voiceVolume: number;
   sfxEnabled: boolean;
+  multiPartSeries?: boolean;
+  partsPerStory?: number;
   customHashtags: string;
   watermark: string;
   youtubeChannelHandle: string;
@@ -262,7 +264,7 @@ export default function FacelessAutopilotView({ onNotify }: Props) {
         <div>
           <div className="inline-flex items-center gap-2 rounded-full border border-violet-500/30 bg-violet-500/10 px-3 py-1 text-[11px] font-bold text-violet-200">
             <Sparkles className="h-3.5 w-3.5 text-fuchsia-400" />
-            <span>24/7 Faceless Reels Autopilot · \$0 AI Credits</span>
+            <span>24/7 Faceless Reels Autopilot · $0 AI Credits</span>
           </div>
           <h1 className="mt-2 text-2xl font-black text-white sm:text-3xl">FacelessStudio Auto-Pilot</h1>
           <p className="mt-1 max-w-2xl text-xs leading-relaxed text-zinc-400">
@@ -294,6 +296,36 @@ export default function FacelessAutopilotView({ onNotify }: Props) {
               ? `Next slots: ${(config.schedule.todaySlots || []).join(" · ") || "Generating…"}`
               : "Test style & audio below before turning Auto-Pilot ON"}
           </span>
+        </div>
+      </div>
+
+      {/* Built-In 5-Agent Zero-Credit Local Production Pipeline */}
+      <div className="fs-glass rounded-2xl p-5">
+        <div className="mb-3 flex flex-wrap items-center justify-between gap-2">
+          <div>
+            <h2 className="text-sm font-extrabold text-white">Built-In Autonomous Production Agents (Runs Locally · $0 AI Credits)</h2>
+            <p className="text-xs text-zinc-400">All 5 specialist agents run directly inside your local website server — zero Antigravity credits spent.</p>
+          </div>
+          <span className="rounded-full border border-emerald-500/35 bg-emerald-500/15 px-3 py-1 text-[11px] font-bold text-emerald-300">
+            5 Agents Armed Locally
+          </span>
+        </div>
+        <div className="grid grid-cols-1 gap-2.5 sm:grid-cols-2 lg:grid-cols-5">
+          {[
+            { name: "1. Story & Part Agent", role: "Splits stories into viral Part 1 → Part 2 → Part 3 cliffhanger arcs" },
+            { name: "2. 3D Animation Agent", role: "Renders 3D Pixar/Lego camera orbits + 4K AI scenes & Ken Burns" },
+            { name: "3. Voice & Audio Agent", role: "8 free 48kHz Neural voices / My Own Voice + ducked music + SFX" },
+            { name: "4. Video Editor Agent", role: "Speech-synced cuts, word-by-word captions, Part badges & 1080p MP4" },
+            { name: "5. QA & Auto-Post Agent", role: "Verifies <50ms sync & -14 LUFS loudness, then posts 6–10/day" },
+          ].map((ag) => (
+            <div key={ag.name} className="rounded-xl border border-white/10 bg-zinc-900/75 p-3">
+              <div className="flex items-center gap-1.5 text-xs font-bold text-violet-200">
+                <span className="h-2 w-2 rounded-full bg-emerald-400" />
+                {ag.name}
+              </div>
+              <p className="mt-1 text-[11px] leading-snug text-zinc-400">{ag.role}</p>
+            </div>
+          ))}
         </div>
       </div>
 
@@ -441,6 +473,16 @@ export default function FacelessAutopilotView({ onNotify }: Props) {
               </select>
               <p className="mt-1.5 text-[11px] text-zinc-400">{selectedVoice.description}</p>
 
+              {/* Native 48kHz WAV Audio Player Bar for guaranteed audible preview */}
+              {getStaticVoiceSampleUrl(config.voicePersona) && (
+                <audio
+                  key={config.voicePersona}
+                  controls
+                  src={getStaticVoiceSampleUrl(config.voicePersona) || ""}
+                  className="mt-2.5 h-8 w-full"
+                />
+              )}
+
               {/* My Own Voice Recorder & Uploader */}
               {config.voicePersona === "my-voice" && (
                 <div className="mt-3 flex flex-wrap items-center gap-2 rounded-xl border border-fuchsia-500/30 bg-fuchsia-500/10 p-3">
@@ -549,20 +591,28 @@ export default function FacelessAutopilotView({ onNotify }: Props) {
 
             <div className="grid grid-cols-1 gap-3 sm:grid-cols-3">
               <label className="block">
-                <span className="mb-1 block text-[11px] font-semibold uppercase tracking-wider text-zinc-400">Videos / Day</span>
+                <span className="mb-1 block text-[11px] font-semibold uppercase tracking-wider text-zinc-400">Videos / Day (6–10 Max)</span>
                 <select
-                  value={config.schedule.maxPerDay}
+                  value={config.schedule.minPerDay === 6 && config.schedule.maxPerDay === 10 ? "6-10" : String(config.schedule.maxPerDay)}
                   onChange={(e) => {
-                    const n = Number(e.target.value);
-                    void updateConfig({
-                      schedule: { ...config.schedule, minPerDay: n, maxPerDay: n },
-                      regenerateSlots: true,
-                    });
+                    if (e.target.value === "6-10") {
+                      void updateConfig({
+                        schedule: { ...config.schedule, minPerDay: 6, maxPerDay: 10 },
+                        regenerateSlots: true,
+                      });
+                    } else {
+                      const n = Number(e.target.value);
+                      void updateConfig({
+                        schedule: { ...config.schedule, minPerDay: n, maxPerDay: n },
+                        regenerateSlots: true,
+                      });
+                    }
                   }}
                   className="w-full rounded-xl border border-white/10 bg-zinc-900 px-3 py-2 text-xs text-white outline-none"
                 >
-                  {[1, 2, 3, 4, 5, 6].map((n) => (
-                    <option key={n} value={n}>
+                  <option value="6-10">6–10 videos / day (Auto-Pilot Max)</option>
+                  {[1, 2, 3, 4, 5, 6, 7, 8, 9, 10].map((n) => (
+                    <option key={n} value={String(n)}>
                       {n} episode{n > 1 ? "s" : ""} / day
                     </option>
                   ))}
@@ -588,6 +638,28 @@ export default function FacelessAutopilotView({ onNotify }: Props) {
                   className="w-full rounded-xl border border-white/10 bg-zinc-900 px-3 py-2 text-xs text-white"
                 />
               </label>
+            </div>
+
+            <div className="flex flex-wrap items-center gap-4 rounded-xl border border-violet-500/25 bg-violet-500/10 px-3.5 py-2.5">
+              <label className="flex cursor-pointer items-center gap-2 text-xs font-bold text-violet-100">
+                <input
+                  type="checkbox"
+                  checked={config.multiPartSeries !== false}
+                  onChange={(e) => void updateConfig({ multiPartSeries: e.target.checked })}
+                  className="h-4 w-4 accent-violet-500"
+                />
+                <span>Auto-Split Stories Into Parts (Part 1 → Part 2 → Part 3 Finale)</span>
+              </label>
+              {config.multiPartSeries !== false && (
+                <select
+                  value={config.partsPerStory || 3}
+                  onChange={(e) => void updateConfig({ partsPerStory: Number(e.target.value) })}
+                  className="rounded-lg border border-white/15 bg-zinc-950 px-2.5 py-1 text-[11px] font-bold text-white"
+                >
+                  <option value={2}>2 Parts (Part 1 &amp; 2)</option>
+                  <option value={3}>3 Parts (Part 1, 2 &amp; 3 Finale)</option>
+                </select>
+              )}
             </div>
 
             <div className="flex flex-wrap gap-4">

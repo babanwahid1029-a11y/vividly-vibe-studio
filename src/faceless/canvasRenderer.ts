@@ -10,6 +10,8 @@ const ART_PREFIX_MAP: Record<ArtStyleId, string> = {
   "dark-realism": "scary",
   "vibrant-anime": "anime",
   "oil-painting": "history",
+  "3d-pixar": "myth",
+  "3d-lego": "anime",
 };
 
 export function getSceneImageUrl(artStyle: ArtStyleId, sceneIdx: number): string {
@@ -259,9 +261,186 @@ function drawAnimatedCaptions(
   ctx.restore();
 }
 
+/**
+ * Real-time 3D Procedural Animation Engine (Zero Credits, Runs Locally at 60fps!):
+ * Renders true 3D perspective-projected floating geometry, volumetric rim-lit spheres/portals (Pixar 3D)
+ * or glossy 3D isometric stacked bricks (Lego 3D) with orbiting 3D camera choreography!
+ */
+function draw3DAnimatedScene(
+  ctx: CanvasRenderingContext2D,
+  w: number,
+  h: number,
+  artStyle: "3d-pixar" | "3d-lego",
+  sceneIdx: number,
+  localT: number,
+  seed: number,
+) {
+  const rand = seededRand(seed + sceneIdx * 71);
+  const cx = w / 2;
+  const cy = h * 0.44;
+  const fov = 560;
+
+  // Rich 3D Studio Backdrop with volumetric horizon glow
+  const sky = ctx.createLinearGradient(0, 0, 0, h);
+  if (artStyle === "3d-pixar") {
+    const sets = [
+      ["#0c1445", "#2d1b69", "#7c3aed", "#f472b6"],
+      ["#071d35", "#0f4c75", "#3282b8", "#fbbf24"],
+      ["#1a0b2e", "#4c1d95", "#be185d", "#38bdf8"],
+      ["#091e2c", "#1e3a5f", "#6d28d9", "#f59e0b"],
+    ];
+    const pal = sets[sceneIdx % sets.length];
+    sky.addColorStop(0, pal[0]);
+    sky.addColorStop(0.4, pal[1]);
+    sky.addColorStop(0.75, pal[2]);
+    sky.addColorStop(1, "#09090b");
+  } else {
+    sky.addColorStop(0, "#101835");
+    sky.addColorStop(0.45, "#1e3a8a");
+    sky.addColorStop(0.78, "#f59e0b");
+    sky.addColorStop(1, "#0f172a");
+  }
+  ctx.fillStyle = sky;
+  ctx.fillRect(0, 0, w, h);
+
+  // Volumetric 3D studio rim-light aura
+  const aura = ctx.createRadialGradient(cx, cy, 18, cx, cy, w * 0.68);
+  aura.addColorStop(0, artStyle === "3d-pixar" ? "rgba(244, 114, 182, 0.45)" : "rgba(250, 204, 21, 0.42)");
+  aura.addColorStop(0.45, artStyle === "3d-pixar" ? "rgba(139, 92, 246, 0.22)" : "rgba(59, 130, 246, 0.22)");
+  aura.addColorStop(1, "rgba(0,0,0,0)");
+  ctx.fillStyle = aura;
+  ctx.fillRect(0, 0, w, h);
+
+  // 3D perspective floor grid receding to horizon
+  ctx.save();
+  ctx.strokeStyle = artStyle === "3d-pixar" ? "rgba(167, 139, 250, 0.22)" : "rgba(251, 191, 36, 0.25)";
+  ctx.lineWidth = 1.4;
+  for (let gz = 1; gz <= 10; gz++) {
+    const z = gz * 90 - ((localT * 65) % 90);
+    if (z <= 10) continue;
+    const py = cy + (260 * fov) / (z + 240);
+    ctx.beginPath();
+    ctx.moveTo(0, py);
+    ctx.lineTo(w, py);
+    ctx.stroke();
+  }
+  for (let gx = -6; gx <= 6; gx++) {
+    ctx.beginPath();
+    ctx.moveTo(cx + gx * 28, cy + 75);
+    ctx.lineTo(cx + gx * 165, h);
+    ctx.stroke();
+  }
+  ctx.restore();
+
+  // 3D Orbiting Objects sorted back-to-front (Painter's Z-buffer!)
+  const items: Array<{ x: number; y: number; z: number; size: number; color: string; highlight: string; kind: number }> = [];
+  const colors =
+    artStyle === "3d-pixar"
+      ? [
+          ["#8b5cf6", "#f5d0fe"],
+          ["#06b6d4", "#cffafe"],
+          ["#ec4899", "#fbcfe8"],
+          ["#f59e0b", "#fef3c7"],
+        ]
+      : [
+          ["#ef4444", "#fca5a5"],
+          ["#facc15", "#fef08a"],
+          ["#3b82f6", "#93c5fd"],
+          ["#22c55e", "#86efac"],
+        ];
+
+  const count = artStyle === "3d-pixar" ? 18 : 16;
+  for (let i = 0; i < count; i++) {
+    const orbitR = 75 + rand() * 195;
+    const baseAngle = rand() * Math.PI * 2 + localT * (0.45 + (i % 3) * 0.16) * (i % 2 === 0 ? 1 : -1);
+    const x = Math.cos(baseAngle) * orbitR;
+    const z = Math.sin(baseAngle) * orbitR + 280;
+    const y = (rand() - 0.5) * 320 + Math.sin(localT * 1.9 + i) * 24;
+    const c = colors[i % colors.length];
+    items.push({ x, y, z, size: 28 + rand() * 44, color: c[0], highlight: c[1], kind: i % 3 });
+  }
+  // Center hero 3D focal monument / glowing portal sphere
+  items.push({
+    x: 0,
+    y: -16 + Math.sin(localT * 2.2) * 14,
+    z: 250,
+    size: 112,
+    color: artStyle === "3d-pixar" ? "#a855f7" : "#facc15",
+    highlight: "#ffffff",
+    kind: 99,
+  });
+
+  items.sort((a, b) => b.z - a.z);
+
+  for (const obj of items) {
+    const scale = fov / Math.max(80, obj.z);
+    const sx = cx + obj.x * scale;
+    const sy = cy + obj.y * scale;
+    const r = obj.size * scale;
+
+    ctx.save();
+    if (artStyle === "3d-pixar") {
+      // Glossy Pixar 3D shaded orb / crystal with specular highlight & rim bounce light
+      const g = ctx.createRadialGradient(sx - r * 0.32, sy - r * 0.34, r * 0.08, sx, sy, r);
+      g.addColorStop(0, obj.highlight);
+      g.addColorStop(0.35, obj.color);
+      g.addColorStop(1, "#0b0718");
+      ctx.shadowColor = obj.color;
+      ctx.shadowBlur = obj.kind === 99 ? 36 : 16;
+      ctx.fillStyle = g;
+      ctx.beginPath();
+      ctx.arc(sx, sy, r, 0, Math.PI * 2);
+      ctx.fill();
+
+      // Orbiting golden 3D ring on hero sphere
+      if (obj.kind === 99) {
+        ctx.shadowBlur = 0;
+        ctx.strokeStyle = "rgba(253, 224, 71, 0.85)";
+        ctx.lineWidth = 4;
+        ctx.beginPath();
+        ctx.ellipse(sx, sy, r * 1.48, r * 0.38, Math.sin(localT) * 0.35, 0, Math.PI * 2);
+        ctx.stroke();
+      }
+    } else {
+      // Glossy 3D isometric Lego brick with top face, left/right shaded faces & top studs!
+      const bw = r * 1.25;
+      const bh = r * 0.78;
+      // Front-left face
+      ctx.fillStyle = obj.color;
+      ctx.fillRect(sx - bw / 2, sy - bh / 2, bw, bh);
+      // Top illuminated bevel face
+      ctx.fillStyle = obj.highlight;
+      ctx.beginPath();
+      ctx.moveTo(sx - bw / 2, sy - bh / 2);
+      ctx.lineTo(sx - bw * 0.32, sy - bh * 0.78);
+      ctx.lineTo(sx + bw * 0.68, sy - bh * 0.78);
+      ctx.lineTo(sx + bw / 2, sy - bh / 2);
+      ctx.closePath();
+      ctx.fill();
+      // Right shadow face
+      ctx.fillStyle = "rgba(0,0,0,0.34)";
+      ctx.beginPath();
+      ctx.moveTo(sx + bw / 2, sy - bh / 2);
+      ctx.lineTo(sx + bw * 0.68, sy - bh * 0.78);
+      ctx.lineTo(sx + bw * 0.68, sy + bh * 0.22);
+      ctx.lineTo(sx + bw / 2, sy + bh / 2);
+      ctx.closePath();
+      ctx.fill();
+      // Classic 3D cylindrical brick studs on top
+      ctx.fillStyle = obj.color;
+      for (const offset of [-bw * 0.16, bw * 0.26]) {
+        ctx.beginPath();
+        ctx.ellipse(sx + offset, sy - bh * 0.66, bw * 0.14, bh * 0.11, 0, 0, Math.PI * 2);
+        ctx.fill();
+      }
+    }
+    ctx.restore();
+  }
+}
+
 export function renderEpisodeFrame(
   ctx: CanvasRenderingContext2D,
-  episode: Pick<Episode, "artStyle" | "captionStyle" | "colorGrade" | "scenes" | "seed" | "title">,
+  episode: Pick<Episode, "artStyle" | "captionStyle" | "colorGrade" | "scenes" | "seed" | "title" | "partNumber" | "totalParts">,
   currentTimeSec: number,
   options?: { showCaptions?: boolean; showWatermark?: boolean },
 ) {
@@ -281,28 +460,32 @@ export function renderEpisodeFrame(
 
   ctx.save();
   ctx.clearRect(0, 0, w, h);
-  ctx.translate(w / 2 + panX, h / 2 + panY);
-  ctx.scale(zoom, zoom);
-  ctx.translate(-w / 2, -h / 2);
 
-  const img = getLoadedSceneImage(episode.artStyle, sceneIdx);
-  if (img) {
-    // Cover-fit real photorealistic 9:16 AI scene image cleanly
-    const scale = Math.max(w / img.naturalWidth, h / img.naturalHeight);
-    const dw = img.naturalWidth * scale;
-    const dh = img.naturalHeight * scale;
-    ctx.drawImage(img, (w - dw) / 2, (h - dh) / 2, dw, dh);
+  if (episode.artStyle === "3d-pixar" || episode.artStyle === "3d-lego") {
+    draw3DAnimatedScene(ctx, w, h, episode.artStyle, sceneIdx, localT, episode.seed);
   } else {
-    const fallback = ctx.createLinearGradient(0, 0, 0, h);
-    fallback.addColorStop(0, "#18181b");
-    fallback.addColorStop(0.5, "#3b0764");
-    fallback.addColorStop(1, "#09090b");
-    ctx.fillStyle = fallback;
-    ctx.fillRect(0, 0, w, h);
+    ctx.translate(w / 2 + panX, h / 2 + panY);
+    ctx.scale(zoom, zoom);
+    ctx.translate(-w / 2, -h / 2);
+
+    const img = getLoadedSceneImage(episode.artStyle, sceneIdx);
+    if (img) {
+      const scale = Math.max(w / img.naturalWidth, h / img.naturalHeight);
+      const dw = img.naturalWidth * scale;
+      const dh = img.naturalHeight * scale;
+      ctx.drawImage(img, (w - dw) / 2, (h - dh) / 2, dw, dh);
+    } else {
+      const fallback = ctx.createLinearGradient(0, 0, 0, h);
+      fallback.addColorStop(0, "#18181b");
+      fallback.addColorStop(0.5, "#3b0764");
+      fallback.addColorStop(1, "#09090b");
+      ctx.fillStyle = fallback;
+      ctx.fillRect(0, 0, w, h);
+    }
   }
   ctx.restore();
 
-  // Floating atmospheric particles over the real AI scene
+  // Floating atmospheric particles over the scene
   drawAtmosphericParticles(ctx, w, h, episode.artStyle, localT, episode.seed + sceneIdx * 37);
 
   // Live color grade + vignette
@@ -317,6 +500,29 @@ export function renderEpisodeFrame(
       ctx.fillStyle = `rgba(255, 255, 255, ${alpha * 0.45})`;
       ctx.fillRect(0, 0, w, h);
     }
+  }
+
+  // Multi-Part Series Badge ("PART 1 / 3") in upper-left safe zone
+  if (episode.partNumber && episode.totalParts && episode.totalParts > 1) {
+    ctx.save();
+    const label =
+      episode.partNumber === episode.totalParts
+        ? `PART ${episode.partNumber} · FINALE`
+        : `PART ${episode.partNumber} OF ${episode.totalParts}`;
+    ctx.font = '900 18px "Inter Variable", "Inter", system-ui, sans-serif';
+    const tw = ctx.measureText(label).width;
+    ctx.fillStyle = "rgba(139, 92, 246, 0.92)";
+    ctx.beginPath();
+    ctx.roundRect(24, 68, tw + 26, 34, 999);
+    ctx.fill();
+    ctx.strokeStyle = "#fde047";
+    ctx.lineWidth = 2;
+    ctx.stroke();
+    ctx.fillStyle = "#ffffff";
+    ctx.textBaseline = "middle";
+    ctx.textAlign = "left";
+    ctx.fillText(label, 37, 85);
+    ctx.restore();
   }
 
   // Real-time word-by-word animated captions

@@ -31,6 +31,7 @@ export const NEURAL_VOICE_MAP = {
     sapiVoice: "Microsoft David Desktop",
     sapiRate: -1,
     label: "Christopher · Deep Cinematic",
+    sample: "Before time had a name, three titans forged a weapon even Zeus feared.",
   },
   suspense: {
     voice: "en-GB-RyanNeural",
@@ -39,6 +40,7 @@ export const NEURAL_VOICE_MAP = {
     sapiVoice: "Microsoft David Desktop",
     sapiRate: -2,
     label: "Ryan · Suspense Thriller",
+    sample: "At three twelve AM, the hallway camera detected footsteps outside my locked door.",
   },
   "viral-hook": {
     voice: "en-US-AndrewMultilingualNeural",
@@ -47,6 +49,7 @@ export const NEURAL_VOICE_MAP = {
     sapiVoice: "Microsoft David Desktop",
     sapiRate: 1,
     label: "Andrew · Viral Hook",
+    sample: "Stop scrolling! You are about to hear the most unbelievable twist ever caught on record.",
   },
   documentary: {
     voice: "en-GB-SoniaNeural",
@@ -55,6 +58,7 @@ export const NEURAL_VOICE_MAP = {
     sapiVoice: "Microsoft Zira Desktop",
     sapiRate: 0,
     label: "Sonia · Documentary",
+    sample: "In the winter of 1453, an empire that stood for a thousand years changed forever.",
   },
   "warm-storyteller": {
     voice: "en-US-BrianNeural",
@@ -63,6 +67,34 @@ export const NEURAL_VOICE_MAP = {
     sapiVoice: "Microsoft David Desktop",
     sapiRate: 0,
     label: "Brian · Warm Storyteller",
+    sample: "One quiet moment of kindness changed a stranger's life forever.",
+  },
+  "news-punch": {
+    voice: "en-US-GuyNeural",
+    rate: "+4%",
+    pitch: "+0Hz",
+    sapiVoice: "Microsoft David Desktop",
+    sapiRate: 1,
+    label: "Guy · Punchy Facts",
+    sample: "Scientists just discovered something under the ocean that rewrites human history.",
+  },
+  "story-emma": {
+    voice: "en-US-EmmaMultilingualNeural",
+    rate: "+0%",
+    pitch: "+1Hz",
+    sapiVoice: "Microsoft Zira Desktop",
+    sapiRate: 0,
+    label: "Emma · Expressive Story",
+    sample: "She bought a four dollar thrift frame and found a two million dollar masterpiece hidden inside.",
+  },
+  "crime-eric": {
+    voice: "en-US-EricNeural",
+    rate: "-4%",
+    pitch: "-3Hz",
+    sapiVoice: "Microsoft David Desktop",
+    sapiRate: -1,
+    label: "Eric · True Crime & Heists",
+    sample: "They bypassed ten layers of diamond vault security using nothing but a can of hairspray.",
   },
 };
 
@@ -212,8 +244,9 @@ async function probeAudioDuration(filePath) {
 }
 
 /**
- * Synthesizes natural, 100% free no-copyright neural voice audio (.mp3) with disk cache
- * and automatic offline Windows SAPI5 fallback.
+ * Synthesizes natural, 100% free no-copyright neural voice audio as broadcast-loud 48kHz Stereo PCM WAV
+ * (100% guaranteed to decode cleanly in Web Audio AudioContext AND HTML5 <audio> across all browsers!)
+ * with disk caching and automatic offline Windows SAPI5 fallback.
  */
 export async function synthesizeNeuralVoice(text, personaId = "deep-cinematic") {
   ensureFacelessDirs();
@@ -222,53 +255,119 @@ export async function synthesizeNeuralVoice(text, personaId = "deep-cinematic") 
 
   const profile = NEURAL_VOICE_MAP[personaId] || NEURAL_VOICE_MAP["deep-cinematic"];
   const key = createHash("sha1")
-    .update(`${profile.voice}|${profile.rate}|${profile.pitch}|${cleanText}`)
+    .update(`wav48|${profile.voice}|${profile.rate}|${profile.pitch}|${cleanText}`)
     .digest("hex");
-  const cachePath = join(FACELESS_TTS_CACHE_DIR, `${key}.mp3`);
+  const cacheWavPath = join(FACELESS_TTS_CACHE_DIR, `${key}.wav`);
+  const tmpMp3Path = join(FACELESS_TTS_CACHE_DIR, `${key}.tmp.mp3`);
 
-  if (existsSync(cachePath) && statSync(cachePath).size > 1000) {
-    return { filePath: cachePath, engine: "neural-cache", voiceLabel: profile.label };
+  if (existsSync(cacheWavPath) && statSync(cacheWavPath).size > 2000) {
+    return { filePath: cacheWavPath, contentType: "audio/wav", engine: "neural-cache", voiceLabel: profile.label };
   }
 
-  // Primary: Free Microsoft Neural AI Voice (msedge-tts)
-  try {
-    const tts = new MsEdgeTTS();
-    await tts.setMetadata(profile.voice, OUTPUT_FORMAT.AUDIO_24KHZ_96KBITRATE_MONO_MP3);
-    const { audioStream } = tts.toStream(cleanText, { rate: profile.rate, pitch: profile.pitch });
-    const chunks = [];
-    for await (const chunk of audioStream) chunks.push(chunk);
-    const buf = Buffer.concat(chunks);
-    if (buf.length > 1000) {
-      writeFileSync(cachePath, buf);
-      return { filePath: cachePath, engine: "neural", voiceLabel: profile.label };
+  // Primary: Free Microsoft Neural AI Voice (msedge-tts with 2-attempt retry -> FFmpeg broadcast-loud 48kHz stereo PCM WAV)
+  for (let attempt = 0; attempt < 2; attempt++) {
+    try {
+      const tts = new MsEdgeTTS();
+      await tts.setMetadata(profile.voice, OUTPUT_FORMAT.AUDIO_24KHZ_96KBITRATE_MONO_MP3);
+      const { audioStream } = tts.toStream(cleanText, { rate: profile.rate, pitch: profile.pitch });
+      const chunks = [];
+      for await (const chunk of audioStream) chunks.push(chunk);
+      const buf = Buffer.concat(chunks);
+      if (buf.length > 1000) {
+        writeFileSync(tmpMp3Path, buf);
+        const conv = await runFfmpeg(
+          [
+            "-hide_banner",
+            "-y",
+            "-i",
+            tmpMp3Path,
+            "-af",
+            "loudnorm=I=-14:TP=-1.5:LRA=9",
+            "-ar",
+            "48000",
+            "-ac",
+            "2",
+            "-c:a",
+            "pcm_s16le",
+            cacheWavPath,
+          ],
+          20_000,
+        );
+        try {
+          rmSync(tmpMp3Path, { force: true });
+        } catch {
+          /* ignore */
+        }
+        if (conv.code === 0 && existsSync(cacheWavPath) && statSync(cacheWavPath).size > 2000) {
+          return { filePath: cacheWavPath, contentType: "audio/wav", engine: "neural", voiceLabel: profile.label };
+        }
+      }
+    } catch {
+      try {
+        rmSync(tmpMp3Path, { force: true });
+      } catch {
+        /* ignore */
+      }
+      if (attempt === 0) await new Promise((r) => setTimeout(r, 350));
     }
-  } catch {
-    /* fallback below */
   }
 
-  // Offline Fallback: Windows SAPI5 System.Speech -> MP3
-  const tmpWav = join(FACELESS_TTS_CACHE_DIR, `${key}.wav`);
+  // Offline Fallback: Windows SAPI5 System.Speech -> 48kHz Stereo WAV
+  const tmpRawWav = join(FACELESS_TTS_CACHE_DIR, `${key}.raw.wav`);
   const safeText = cleanText.replace(/'/g, "''");
-  const psScript = `Add-Type -AssemblyName System.Speech; $s = New-Object System.Speech.Synthesis.SpeechSynthesizer; try { $s.SelectVoice('${profile.sapiVoice}') } catch {}; $s.Rate = ${profile.sapiRate}; $s.SetOutputToWaveFile('${tmpWav.replace(/'/g, "''")}'); $s.Speak('${safeText}'); $s.Dispose()`;
+  const psScript = `Add-Type -AssemblyName System.Speech; $s = New-Object System.Speech.Synthesis.SpeechSynthesizer; try { $s.SelectVoice('${profile.sapiVoice}') } catch {}; $s.Rate = ${profile.sapiRate}; $s.SetOutputToWaveFile('${tmpRawWav.replace(/'/g, "''")}'); $s.Speak('${safeText}'); $s.Dispose()`;
   await new Promise((resolve) => {
     const child = spawn("powershell.exe", ["-NoProfile", "-Command", psScript], { windowsHide: true });
     child.on("close", resolve);
     child.on("error", resolve);
   });
 
-  if (existsSync(tmpWav) && statSync(tmpWav).size > 1000) {
-    await runFfmpeg(["-hide_banner", "-y", "-i", tmpWav, "-c:a", "libmp3lame", "-b:a", "128k", cachePath], 20_000);
+  if (existsSync(tmpRawWav) && statSync(tmpRawWav).size > 1000) {
+    await runFfmpeg(
+      ["-hide_banner", "-y", "-i", tmpRawWav, "-af", "loudnorm=I=-14:TP=-1.5:LRA=9", "-ar", "48000", "-ac", "2", "-c:a", "pcm_s16le", cacheWavPath],
+      20_000,
+    );
     try {
-      rmSync(tmpWav, { force: true });
+      rmSync(tmpRawWav, { force: true });
     } catch {
       /* ignore */
     }
-    if (existsSync(cachePath) && statSync(cachePath).size > 500) {
-      return { filePath: cachePath, engine: "windows-sapi", voiceLabel: profile.label };
+    if (existsSync(cacheWavPath) && statSync(cacheWavPath).size > 2000) {
+      return { filePath: cacheWavPath, contentType: "audio/wav", engine: "windows-sapi", voiceLabel: profile.label };
     }
   }
 
   throw new Error("Could not synthesize narrator audio.");
+}
+
+/**
+ * Saves & normalizes the user's recorded/uploaded "My Own Voice" master sample as a crisp 48kHz stereo WAV
+ * and returns its measured duration & loudness so the Voice Lab can display real voice stats.
+ */
+export async function normalizeUploadedVoice(rawPath, outWavPath) {
+  const conv = await runFfmpeg(
+    [
+      "-hide_banner",
+      "-y",
+      "-i",
+      rawPath,
+      "-af",
+      "highpass=f=75,loudnorm=I=-14:TP=-1.5:LRA=9",
+      "-ar",
+      "48000",
+      "-ac",
+      "2",
+      "-c:a",
+      "pcm_s16le",
+      outWavPath,
+    ],
+    25_000,
+  );
+  if (conv.code !== 0 || !existsSync(outWavPath)) {
+    return { ok: false, duration: 0 };
+  }
+  const duration = await probeAudioDuration(outWavPath);
+  return { ok: true, duration: Number(duration.toFixed(2)) };
 }
 
 /**
@@ -511,7 +610,10 @@ function fontDataUri(relPath) {
  * Renders 4 ultra-HD (1240x2204) art-directed scene backdrops + word-by-word animated caption PNGs
  * using headless Chrome Canvas, matching FacelessStudio's exact visual styles and caption themes.
  */
-async function renderFacelessArtAndCaptions(workDir, { artStyle, captionStyle, colorGrade, scenes, seed, watermark, sceneDurations }) {
+async function renderFacelessArtAndCaptions(
+  workDir,
+  { artStyle, captionStyle, colorGrade, scenes, seed, watermark, sceneDurations, partNumber = 0, totalParts = 0 },
+) {
   const interUri = fontDataUri("node_modules/@fontsource-variable/inter/files/inter-latin-wght-normal.woff2");
   const html = `<!doctype html><html><head><meta charset="utf-8" /><style>
     ${interUri ? `@font-face { font-family: "Inter Variable"; src: url("${interUri}") format("woff2"); font-weight: 100 900; font-display: block; }` : ""}
@@ -555,14 +657,144 @@ async function renderFacelessArtAndCaptions(workDir, { artStyle, captionStyle, c
         : "";
 
       const dataUrl = await page.evaluate(
-        async ({ artDataUri, colorGrade }) => {
+        async ({ artDataUri, artStyle, colorGrade, sceneIdx, seed }) => {
           const canvas = document.getElementById("bg");
           const ctx = canvas.getContext("2d");
           const w = canvas.width;
           const h = canvas.height;
           ctx.clearRect(0, 0, w, h);
 
-          if (artDataUri) {
+          if (artStyle === "3d-pixar" || artStyle === "3d-lego") {
+            let s = ((seed + sceneIdx * 71) % 2147483647) || 1;
+            const rand = () => {
+              s = (s * 16807) % 2147483647;
+              return (s - 1) / 2147483646;
+            };
+            const cx = w / 2;
+            const cy = h * 0.44;
+            const fov = 1150;
+            const sky = ctx.createLinearGradient(0, 0, 0, h);
+            if (artStyle === "3d-pixar") {
+              sky.addColorStop(0, "#0c1445");
+              sky.addColorStop(0.4, "#312e81");
+              sky.addColorStop(0.74, "#9333ea");
+              sky.addColorStop(1, "#09090b");
+            } else {
+              sky.addColorStop(0, "#0f172a");
+              sky.addColorStop(0.42, "#1d4ed8");
+              sky.addColorStop(0.76, "#f59e0b");
+              sky.addColorStop(1, "#0f172a");
+            }
+            ctx.fillStyle = sky;
+            ctx.fillRect(0, 0, w, h);
+
+            const aura = ctx.createRadialGradient(cx, cy, 40, cx, cy, w * 0.72);
+            aura.addColorStop(0, artStyle === "3d-pixar" ? "rgba(244,114,182,0.48)" : "rgba(250,204,21,0.45)");
+            aura.addColorStop(0.45, "rgba(139,92,246,0.22)");
+            aura.addColorStop(1, "rgba(0,0,0,0)");
+            ctx.fillStyle = aura;
+            ctx.fillRect(0, 0, w, h);
+
+            // Perspective 3D studio floor grid
+            ctx.strokeStyle = artStyle === "3d-pixar" ? "rgba(167,139,250,0.22)" : "rgba(251,191,36,0.24)";
+            ctx.lineWidth = 3;
+            for (let gz = 1; gz <= 10; gz++) {
+              const py = cy + (520 * fov) / (gz * 190 + 480);
+              ctx.beginPath();
+              ctx.moveTo(0, py);
+              ctx.lineTo(w, py);
+              ctx.stroke();
+            }
+            for (let gx = -6; gx <= 6; gx++) {
+              ctx.beginPath();
+              ctx.moveTo(cx + gx * 64, cy + 165);
+              ctx.lineTo(cx + gx * 360, h);
+              ctx.stroke();
+            }
+
+            const palette =
+              artStyle === "3d-pixar"
+                ? [
+                    ["#8b5cf6", "#f5d0fe"],
+                    ["#06b6d4", "#cffafe"],
+                    ["#ec4899", "#fbcfe8"],
+                    ["#f59e0b", "#fef3c7"],
+                  ]
+                : [
+                    ["#ef4444", "#fca5a5"],
+                    ["#facc15", "#fef08a"],
+                    ["#3b82f6", "#93c5fd"],
+                    ["#22c55e", "#86efac"],
+                  ];
+
+            const objs = [];
+            for (let i = 0; i < 18; i++) {
+              const ang = rand() * Math.PI * 2 + sceneIdx * 0.9;
+              const rad = 160 + rand() * 420;
+              const c = palette[i % palette.length];
+              objs.push({
+                x: Math.cos(ang) * rad,
+                y: (rand() - 0.5) * 680,
+                z: Math.sin(ang) * rad + 620,
+                size: 62 + rand() * 94,
+                color: c[0],
+                hi: c[1],
+                hero: false,
+              });
+            }
+            objs.push({ x: 0, y: -30, z: 540, size: 240, color: artStyle === "3d-pixar" ? "#a855f7" : "#facc15", hi: "#ffffff", hero: true });
+            objs.sort((a, b) => b.z - a.z);
+
+            for (const o of objs) {
+              const sc = fov / Math.max(160, o.z);
+              const sx = cx + o.x * sc;
+              const sy = cy + o.y * sc;
+              const r = o.size * sc;
+              ctx.save();
+              if (artStyle === "3d-pixar") {
+                const g = ctx.createRadialGradient(sx - r * 0.32, sy - r * 0.34, r * 0.08, sx, sy, r);
+                g.addColorStop(0, o.hi);
+                g.addColorStop(0.36, o.color);
+                g.addColorStop(1, "#0b0718");
+                ctx.shadowColor = o.color;
+                ctx.shadowBlur = o.hero ? 72 : 30;
+                ctx.fillStyle = g;
+                ctx.beginPath();
+                ctx.arc(sx, sy, r, 0, Math.PI * 2);
+                ctx.fill();
+                if (o.hero) {
+                  ctx.shadowBlur = 0;
+                  ctx.strokeStyle = "rgba(253,224,71,0.88)";
+                  ctx.lineWidth = 9;
+                  ctx.beginPath();
+                  ctx.ellipse(sx, sy, r * 1.48, r * 0.38, 0.22 * (sceneIdx % 2 ? 1 : -1), 0, Math.PI * 2);
+                  ctx.stroke();
+                }
+              } else {
+                const bw = r * 1.25;
+                const bh = r * 0.78;
+                ctx.fillStyle = o.color;
+                ctx.fillRect(sx - bw / 2, sy - bh / 2, bw, bh);
+                ctx.fillStyle = o.hi;
+                ctx.beginPath();
+                ctx.moveTo(sx - bw / 2, sy - bh / 2);
+                ctx.lineTo(sx - bw * 0.32, sy - bh * 0.78);
+                ctx.lineTo(sx + bw * 0.68, sy - bh * 0.78);
+                ctx.lineTo(sx + bw / 2, sy - bh / 2);
+                ctx.closePath();
+                ctx.fill();
+                ctx.fillStyle = "rgba(0,0,0,0.34)";
+                ctx.beginPath();
+                ctx.moveTo(sx + bw / 2, sy - bh / 2);
+                ctx.lineTo(sx + bw * 0.68, sy - bh * 0.78);
+                ctx.lineTo(sx + bw * 0.68, sy + bh * 0.22);
+                ctx.lineTo(sx + bw / 2, sy + bh / 2);
+                ctx.closePath();
+                ctx.fill();
+              }
+              ctx.restore();
+            }
+          } else if (artDataUri) {
             await new Promise((resolve) => {
               const img = new Image();
               img.onload = () => {
@@ -612,7 +844,7 @@ async function renderFacelessArtAndCaptions(workDir, { artStyle, captionStyle, c
 
           return canvas.toDataURL("image/jpeg", 0.92);
         },
-        { artDataUri, colorGrade },
+        { artDataUri, artStyle, colorGrade, sceneIdx, seed },
       );
       const p = join(workDir, `scene-bg-${sceneIdx}.jpg`);
       writeFileSync(p, Buffer.from(dataUrl.split(",")[1], "base64"));
@@ -634,7 +866,7 @@ async function renderFacelessArtAndCaptions(workDir, { artStyle, captionStyle, c
         const activeInChunk = wIdx - chunkIdx * chunkSize;
 
         const dataUrl = await page.evaluate(
-          ({ visible, activeInChunk, captionStyle, watermark, isLastScene }) => {
+          ({ visible, activeInChunk, captionStyle, watermark, isLastScene, partNumber, totalParts }) => {
             const canvas = document.getElementById("cap");
             const ctx = canvas.getContext("2d");
             const w = canvas.width;
@@ -642,6 +874,26 @@ async function renderFacelessArtAndCaptions(workDir, { artStyle, captionStyle, c
             ctx.clearRect(0, 0, w, h);
 
             const fontFamily = '"Inter Variable", "Inter", system-ui, sans-serif';
+            // Multi-part series pill badge ("PART 1 OF 3" / "PART 3 · FINALE")
+            if (partNumber && totalParts && totalParts > 1) {
+              ctx.save();
+              const badgeLabel =
+                partNumber === totalParts ? `PART ${partNumber} · FINALE` : `PART ${partNumber} OF ${totalParts}`;
+              ctx.font = `900 34px ${fontFamily}`;
+              const tw = ctx.measureText(badgeLabel).width;
+              ctx.fillStyle = "rgba(139, 92, 246, 0.94)";
+              ctx.beginPath();
+              ctx.roundRect(54, 150, tw + 52, 66, 999);
+              ctx.fill();
+              ctx.lineWidth = 4;
+              ctx.strokeStyle = "#fde047";
+              ctx.stroke();
+              ctx.fillStyle = "#ffffff";
+              ctx.textBaseline = "middle";
+              ctx.textAlign = "left";
+              ctx.fillText(badgeLabel, 80, 184);
+              ctx.restore();
+            }
             const uppercase = captionStyle === "bold-yellow" || captionStyle === "neon-violet" || captionStyle === "crimson-thriller";
             const display = visible.map((wd) => (uppercase ? wd.toUpperCase() : wd));
 
@@ -741,7 +993,7 @@ async function renderFacelessArtAndCaptions(workDir, { artStyle, captionStyle, c
 
             return canvas.toDataURL("image/png");
           },
-          { visible, activeInChunk, captionStyle, watermark, isLastScene: sceneIdx === scenes.length - 1 },
+          { visible, activeInChunk, captionStyle, watermark, isLastScene: sceneIdx === scenes.length - 1, partNumber, totalParts },
         );
 
         const capPath = join(workDir, `cap-${sceneIdx}-${wIdx}.png`);
@@ -773,6 +1025,8 @@ async function renderFacelessArtAndCaptions(workDir, { artStyle, captionStyle, c
 export async function renderFacelessEpisodeOnServer({
   title,
   niche,
+  partNumber = 0,
+  totalParts = 0,
   artStyle = "cinematic-4k",
   captionStyle = "bold-yellow",
   colorGrade = "warm-gold",
@@ -844,6 +1098,8 @@ export async function renderFacelessEpisodeOnServer({
       seed,
       watermark,
       sceneDurations,
+      partNumber,
+      totalParts,
     });
 
     // 3. Render each scene video segment with smooth Ken Burns zoompan + word-timed captions + normalized voice PCM

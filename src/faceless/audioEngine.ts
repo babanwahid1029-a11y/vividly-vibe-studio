@@ -1,5 +1,5 @@
 import { apiUrl } from "../lib/autopilot";
-import { VOICE_PERSONAS } from "./data";
+import { VOICE_PERSONAS, getStaticVoiceSampleUrl } from "./data";
 import type { MusicTrackId, VoicePersonaId } from "./types";
 
 /**
@@ -445,7 +445,6 @@ class FacelessVoiceEngine {
   private muted = false;
   private activeAudioEl: HTMLAudioElement | null = null;
   private activeBufferSrc: AudioBufferSourceNode | null = null;
-  private blobUrlCache = new Map<string, string>();
   private bufferCache = new Map<string, AudioBuffer>();
   private speaking = false;
   private speakToken = 0;
@@ -476,6 +475,16 @@ class FacelessVoiceEngine {
       if (customVoiceFile) {
         res = await fetch(apiUrl(`/api/faceless/voice/${encodeURIComponent(customVoiceFile)}`));
       } else {
+        // If testing a persona's built-in sample line, fetch the instant pre-generated 48kHz WAV file first!
+        const persona = VOICE_PERSONAS.find((p) => p.id === personaId);
+        const staticUrl = getStaticVoiceSampleUrl(personaId);
+        if (staticUrl && persona && text.trim().toLowerCase() === persona.sampleLine.trim().toLowerCase()) {
+          const staticRes = await fetch(staticUrl);
+          if (staticRes.ok) {
+            const b = await staticRes.blob();
+            if (b.size > 2000) return b;
+          }
+        }
         const effPersona = personaId === "my-voice" ? "deep-cinematic" : personaId;
         res = await fetch(apiUrl("/api/faceless/tts"), {
           method: "POST",
@@ -493,7 +502,13 @@ class FacelessVoiceEngine {
 
   public async loadAudioBuffer(text: string, personaId: VoicePersonaId, customVoiceFile?: string): Promise<AudioBuffer | null> {
     const ctx = musicEngine.ensureContext();
-    if (ctx.state === "suspended") await ctx.resume();
+    if (ctx.state === "suspended") {
+      try {
+        await ctx.resume();
+      } catch {
+        /* ignore */
+      }
+    }
     const cacheKey = customVoiceFile ? `custom:${customVoiceFile}` : `tts:${personaId}:${text.trim()}`;
     const cached = this.bufferCache.get(cacheKey);
     if (cached) return cached;
@@ -510,7 +525,7 @@ class FacelessVoiceEngine {
     }
   }
 
-  public playBuffer(buf: AudioBuffer, onEnd?: () => void): void {
+  public playBuffer(buf: AudioBuffer, onEnd?: () => void, onStart?: () => void): void {
     if (this.muted) return;
     const ctx = musicEngine.ensureContext();
     void ctx.resume();
@@ -522,6 +537,7 @@ class FacelessVoiceEngine {
     this.activeBufferSrc = src;
     this.speaking = true;
     musicEngine.setDucking(true);
+    onStart?.();
 
     src.onended = () => {
       if (this.activeBufferSrc === src) {
@@ -534,6 +550,10 @@ class FacelessVoiceEngine {
     src.start(0);
   }
 
+  /**
+   * Plays pure 48kHz PCM WAV directly through the synchronously-unlocked Web Audio AudioContext
+   * (same hardware pipeline as music — immune to HTMLAudioElement post-fetch autoplay blocks!).
+   */
   public speak(
     text: string,
     personaId: VoicePersonaId,
@@ -542,70 +562,19 @@ class FacelessVoiceEngine {
     onStart?: () => void,
   ): void {
     if (this.muted || (!text.trim() && !customVoiceFile)) return;
+    // Synchronously unlock AudioContext inside user click gesture!
     musicEngine.unlock();
+    musicEngine.setVoiceMuted(false);
+    musicEngine.setVoiceVolume(Math.max(0.25, this.volume * 1.25));
     this.stop();
     const myToken = ++this.speakToken;
 
-    // Create HTMLAudioElement synchronously inside the user click gesture!
-    const audioEl = new Audio();
-    audioEl.preload = "auto";
-    audioEl.volume = Math.max(0.15, Math.min(1, this.volume));
-    this.activeAudioEl = audioEl;
+    const effCustom = customVoiceFile || (personaId === "my-voice" ? "my-voice-master.wav" : undefined);
 
-    const cacheKey = customVoiceFile ? `custom:${customVoiceFile}` : `tts:${personaId}:${text.trim()}`;
-
-    const playBlobUrl = async (url: string) => {
+    void this.loadAudioBuffer(text, personaId, effCustom).then((buf) => {
       if (myToken !== this.speakToken || this.muted) return;
-      audioEl.src = url;
-      audioEl.onplay = () => {
-        if (myToken !== this.speakToken) return;
-        this.speaking = true;
-        musicEngine.setDucking(true);
-        onStart?.();
-      };
-      audioEl.onended = () => {
-        if (this.activeAudioEl === audioEl) {
-          this.activeAudioEl = null;
-          this.speaking = false;
-          musicEngine.setDucking(false);
-          onEnd?.();
-        }
-      };
-      audioEl.onerror = () => {
-        if (myToken !== this.speakToken) return;
-        this.speaking = false;
-        musicEngine.setDucking(false);
-        this.speakWebSpeechFallback(text, personaId, onEnd, onStart);
-      };
-      try {
-        await audioEl.play();
-      } catch {
-        if (myToken === this.speakToken) {
-          this.speakWebSpeechFallback(text, personaId, onEnd, onStart);
-        }
-      }
-    };
-
-    const cachedUrl = this.blobUrlCache.get(cacheKey);
-    if (cachedUrl) {
-      void playBlobUrl(cachedUrl);
-      return;
-    }
-
-    void this.fetchVoiceBlob(text, personaId, customVoiceFile).then((blob) => {
-      if (myToken !== this.speakToken || this.muted) return;
-      if (blob) {
-        const url = URL.createObjectURL(blob);
-        this.blobUrlCache.set(cacheKey, url);
-        if (this.blobUrlCache.size > 40) {
-          const oldestKey = this.blobUrlCache.keys().next().value;
-          if (oldestKey) {
-            const oldUrl = this.blobUrlCache.get(oldestKey);
-            if (oldUrl) URL.revokeObjectURL(oldUrl);
-            this.blobUrlCache.delete(oldestKey);
-          }
-        }
-        void playBlobUrl(url);
+      if (buf) {
+        this.playBuffer(buf, onEnd, onStart);
       } else {
         this.speakWebSpeechFallback(text, personaId, onEnd, onStart);
       }

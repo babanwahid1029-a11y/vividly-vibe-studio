@@ -20,6 +20,7 @@ import {
   MUSIC_TRACKS,
   NICHE_PRESETS,
   VOICE_PERSONAS,
+  getStaticVoiceSampleUrl,
 } from "./data";
 import { getSceneImageUrl } from "./canvasRenderer";
 import { musicEngine, voiceEngine } from "./audioEngine";
@@ -42,6 +43,7 @@ interface Props {
   initialCustomTopic: string;
   accounts: Record<SocialPlatformId, SocialAccount>;
   onOpenConnectModal: (platform: SocialPlatformId) => void;
+  onOpenVoiceLab?: () => void;
   onLaunchSeries: (payload: Omit<Series, "id" | "active" | "createdAt">) => void;
 }
 
@@ -50,6 +52,7 @@ export default function CreateWizardView({
   initialCustomTopic,
   accounts,
   onOpenConnectModal,
+  onOpenVoiceLab,
   onLaunchSeries,
 }: Props) {
   const matchedPreset = NICHE_PRESETS.find((n) => n.name.toLowerCase() === initialNiche.toLowerCase()) || NICHE_PRESETS[0];
@@ -306,14 +309,14 @@ export default function CreateWizardView({
 
           <div className="grid grid-cols-1 gap-4 md:grid-cols-3">
             <div>
-              <span className="mb-1.5 block text-xs font-semibold uppercase tracking-wider text-zinc-400">Video Duration</span>
-              <div className="grid grid-cols-2 gap-2">
-                {(["30–40s", "60–70s"] as DurationOption[]).map((opt) => (
+              <span className="mb-1.5 block text-xs font-semibold uppercase tracking-wider text-zinc-400">Video Length / Multi-Part</span>
+              <div className="grid grid-cols-1 gap-1.5">
+                {(["Auto 3-Part Series (Part 1, 2, 3)", "30–40s", "60–70s"] as DurationOption[]).map((opt) => (
                   <button
                     key={opt}
                     type="button"
                     onClick={() => setDuration(opt)}
-                    className={`rounded-xl border px-3 py-2.5 text-xs font-bold transition ${
+                    className={`rounded-xl border px-3 py-2 text-xs font-bold transition ${
                       duration === opt
                         ? "border-violet-500 bg-violet-500/20 text-white"
                         : "border-white/10 bg-zinc-900 text-zinc-400 hover:text-white"
@@ -345,13 +348,13 @@ export default function CreateWizardView({
 
             <div>
               <span className="mb-1.5 block text-xs font-semibold uppercase tracking-wider text-zinc-400">Auto-Post Cadence</span>
-              <div className="grid grid-cols-3 gap-1.5">
-                {(["Daily", "Twice Daily", "3x Weekly"] as CadenceOption[]).map((opt) => (
+              <div className="grid grid-cols-2 gap-1.5">
+                {(["6–10 Daily", "Twice Daily", "Daily", "3x Weekly"] as CadenceOption[]).map((opt) => (
                   <button
                     key={opt}
                     type="button"
                     onClick={() => setCadence(opt)}
-                    className={`rounded-xl border px-2 py-2.5 text-[11px] font-bold transition ${
+                    className={`rounded-xl border px-2 py-2 text-[11px] font-bold transition ${
                       cadence === opt
                         ? "border-violet-500 bg-violet-500/20 text-white"
                         : "border-white/10 bg-zinc-900 text-zinc-400 hover:text-white"
@@ -447,13 +450,26 @@ export default function CreateWizardView({
 
           {/* AI Narrator Voice */}
           <div>
-            <div className="flex items-center gap-2">
-              <Mic className="h-4 w-4 text-violet-400" />
-              <h2 className="text-base font-bold text-white">AI Narrator Voice Persona</h2>
+            <div className="flex flex-wrap items-center justify-between gap-2">
+              <div className="flex items-center gap-2">
+                <Mic className="h-4 w-4 text-violet-400" />
+                <h2 className="text-base font-bold text-white">AI Narrator Voice Persona (8 Free Voices + My Own Voice)</h2>
+              </div>
+              {onOpenVoiceLab && (
+                <button
+                  type="button"
+                  onClick={onOpenVoiceLab}
+                  className="inline-flex items-center gap-1.5 rounded-lg border border-fuchsia-500/40 bg-fuchsia-500/15 px-3 py-1 text-xs font-bold text-fuchsia-200 hover:bg-fuchsia-500/25"
+                >
+                  <Mic className="h-3.5 w-3.5" />
+                  Open Voice Lab / Record My Voice
+                </button>
+              )}
             </div>
             <div className="mt-3 grid grid-cols-1 gap-3 sm:grid-cols-2">
               {VOICE_PERSONAS.map((vp) => {
                 const selected = voicePersona === vp.id;
+                const wavUrl = getStaticVoiceSampleUrl(vp.id);
                 return (
                   <div
                     key={vp.id}
@@ -461,32 +477,46 @@ export default function CreateWizardView({
                     role="button"
                     tabIndex={0}
                     onKeyDown={(e) => e.key === "Enter" && setVoicePersona(vp.id)}
-                    className={`flex items-center justify-between gap-3 rounded-xl border p-3.5 transition ${
+                    className={`flex flex-col gap-2.5 rounded-xl border p-3.5 transition ${
                       selected
                         ? "border-violet-500 bg-violet-500/15"
                         : "border-white/10 bg-zinc-900/70 hover:border-white/25"
                     }`}
                   >
-                    <div>
-                      <div className="text-sm font-bold text-white">{vp.name}</div>
-                      <p className="text-xs text-zinc-400">{vp.description}</p>
+                    <div className="flex items-center justify-between gap-3">
+                      <div>
+                        <div className="text-sm font-bold text-white">{vp.name}</div>
+                        <p className="text-xs text-zinc-400">{vp.description}</p>
+                      </div>
+                      <button
+                        type="button"
+                        onClick={(e) => {
+                          e.stopPropagation();
+                          setVoicePersona(vp.id);
+                          if (vp.id === "my-voice" && onOpenVoiceLab) {
+                            onOpenVoiceLab();
+                          } else {
+                            handleTestVoice(vp.id);
+                          }
+                        }}
+                        className={`inline-flex shrink-0 items-center gap-1.5 rounded-lg border px-3 py-1.5 text-xs font-semibold transition ${
+                          testingVoiceId === vp.id
+                            ? "border-fuchsia-400 bg-fuchsia-600 text-white"
+                            : "border-white/15 bg-zinc-950 text-violet-200 hover:border-violet-400 hover:bg-violet-500/20"
+                        }`}
+                      >
+                        {testingVoiceId === vp.id ? <Square className="h-3 w-3 fill-current" /> : <Volume2 className="h-3.5 w-3.5" />}
+                        {vp.id === "my-voice" ? "Record" : testingVoiceId === vp.id ? "Stop" : "Test"}
+                      </button>
                     </div>
-                    <button
-                      type="button"
-                      onClick={(e) => {
-                        e.stopPropagation();
-                        setVoicePersona(vp.id);
-                        handleTestVoice(vp.id);
-                      }}
-                      className={`inline-flex shrink-0 items-center gap-1.5 rounded-lg border px-3 py-1.5 text-xs font-semibold transition ${
-                        testingVoiceId === vp.id
-                          ? "border-fuchsia-400 bg-fuchsia-600 text-white"
-                          : "border-white/15 bg-zinc-950 text-violet-200 hover:border-violet-400 hover:bg-violet-500/20"
-                      }`}
-                    >
-                      {testingVoiceId === vp.id ? <Square className="h-3 w-3 fill-current" /> : <Volume2 className="h-3.5 w-3.5" />}
-                      {testingVoiceId === vp.id ? "Stop" : "Test"}
-                    </button>
+                    {wavUrl && selected && (
+                      <audio
+                        controls
+                        src={wavUrl}
+                        onClick={(e) => e.stopPropagation()}
+                        className="h-8 w-full"
+                      />
+                    )}
                   </div>
                 );
               })}

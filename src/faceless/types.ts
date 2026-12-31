@@ -1,12 +1,27 @@
-export type FacelessView = "home" | "create" | "studio" | "autopilot" | "schedule";
+export type FacelessView = "home" | "create" | "studio" | "autopilot" | "voices" | "schedule";
 
-export type ArtStyleId = "cinematic-4k" | "dark-realism" | "vibrant-anime" | "oil-painting";
+export type ArtStyleId =
+  | "cinematic-4k"
+  | "dark-realism"
+  | "vibrant-anime"
+  | "oil-painting"
+  | "3d-pixar"
+  | "3d-lego";
 
 export type CaptionStyleId = "bold-yellow" | "neon-violet" | "minimal-white" | "crimson-thriller";
 
 export type ColorGradeId = "cinematic" | "warm-gold" | "cold-noir" | "neon-vivid";
 
-export type VoicePersonaId = "deep-cinematic" | "suspense" | "viral-hook" | "documentary" | "warm-storyteller" | "my-voice";
+export type VoicePersonaId =
+  | "deep-cinematic"
+  | "suspense"
+  | "viral-hook"
+  | "documentary"
+  | "warm-storyteller"
+  | "news-punch"
+  | "story-emma"
+  | "crime-eric"
+  | "my-voice";
 
 export type MusicTrackId = "olympus-rise" | "midnight-fog" | "tokyo-2am" | "momentum-hook" | "lost-horizon";
 
@@ -14,9 +29,9 @@ export type SocialPlatformId = "tiktok" | "instagram" | "youtube";
 
 export type EpisodeStatus = "Ready" | "Scheduled" | "Posted";
 
-export type CadenceOption = "Daily" | "Twice Daily" | "3x Weekly";
+export type CadenceOption = "Daily" | "Twice Daily" | "3x Weekly" | "6–10 Daily";
 
-export type DurationOption = "30–40s" | "60–70s";
+export type DurationOption = "30–40s" | "60–70s" | "Auto 3-Part Series (Part 1, 2, 3)";
 
 export type PublishMode = "autopilot" | "review";
 
@@ -32,6 +47,8 @@ export interface Episode {
   id: string;
   seriesId: string;
   number: number;
+  partNumber?: number;
+  totalParts?: number;
   title: string;
   hook: string;
   artStyle: ArtStyleId;

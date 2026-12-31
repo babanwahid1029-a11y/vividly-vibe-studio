@@ -1,14 +1,16 @@
 import { useEffect, useState } from "react";
-import { Calendar, Clapperboard, Home, Menu, Plus, Sparkles, Wand2, X, Zap } from "lucide-react";
+import { Calendar, Clapperboard, Home, Menu, Mic, Plus, Sparkles, Wand2, X, Zap } from "lucide-react";
 import "./faceless.css";
+import { apiJson } from "../lib/autopilot";
 import ConnectAccountModal from "./ConnectAccountModal";
 import CreateWizardView from "./CreateWizardView";
 import FacelessAutopilotView from "./FacelessAutopilotView";
 import HomeView from "./HomeView";
 import ScheduleView from "./ScheduleView";
 import StudioView from "./StudioView";
-import { generateScriptForNiche, loadFacelessState, saveFacelessState } from "./data";
-import type { Episode, FacelessState, FacelessView, Series, SocialPlatformId } from "./types";
+import VoiceLabView from "./VoiceLabView";
+import { generateMultiPartScripts, generateScriptForNiche, loadFacelessState, saveFacelessState } from "./data";
+import type { Episode, FacelessState, FacelessView, Series, SocialPlatformId, VoicePersonaId } from "./types";
 
 interface Props {
   onNotify?: (msg: string) => void;
@@ -81,38 +83,68 @@ export default function FacelessStudio({ onNotify }: Props) {
       active: true,
       createdAt: now,
     };
-    const script = generateScriptForNiche(payload.niche, payload.customTopic, Math.floor(Math.random() * 5));
-    const epId = `ep-${Date.now().toString(36)}`;
-    const newEp: Episode = {
-      id: epId,
-      seriesId,
-      number: 1,
-      title: script.title,
-      hook: script.hook,
-      artStyle: payload.artStyle,
-      captionStyle: payload.captionStyle,
-      colorGrade: payload.colorGrade,
-      voicePersona: payload.voicePersona,
-      musicTrack: payload.musicTrack,
-      scenes: script.scenes,
-      postCaption: script.postCaption,
-      hashtags: script.hashtags,
-      status: payload.publishMode === "autopilot" ? "Scheduled" : "Ready",
-      scheduledFor: `Today · ${payload.publishTime}`,
-      createdAt: now,
-      seed: Math.floor(Math.random() * 9000) + 100,
-    };
+    const isMultiPart = payload.duration === "Auto 3-Part Series (Part 1, 2, 3)";
+    const createdEpisodes: Episode[] = isMultiPart
+      ? generateMultiPartScripts(payload.niche, payload.customTopic, 3).map((part, idx) => ({
+          id: `ep-${Date.now().toString(36)}-p${part.partNumber}`,
+          seriesId,
+          number: idx + 1,
+          partNumber: part.partNumber,
+          totalParts: part.totalParts,
+          title: part.title,
+          hook: part.hook,
+          artStyle: payload.artStyle,
+          captionStyle: payload.captionStyle,
+          colorGrade: payload.colorGrade,
+          voicePersona: payload.voicePersona,
+          musicTrack: payload.musicTrack,
+          scenes: part.scenes,
+          postCaption: part.postCaption,
+          hashtags: part.hashtags,
+          status: payload.publishMode === "autopilot" ? "Scheduled" : "Ready",
+          scheduledFor: `Part ${part.partNumber} · ${payload.publishTime}`,
+          createdAt: now,
+          seed: Math.floor(Math.random() * 9000) + 100 + idx * 33,
+        }))
+      : (() => {
+          const script = generateScriptForNiche(payload.niche, payload.customTopic, Math.floor(Math.random() * 5));
+          return [
+            {
+              id: `ep-${Date.now().toString(36)}`,
+              seriesId,
+              number: 1,
+              title: script.title,
+              hook: script.hook,
+              artStyle: payload.artStyle,
+              captionStyle: payload.captionStyle,
+              colorGrade: payload.colorGrade,
+              voicePersona: payload.voicePersona,
+              musicTrack: payload.musicTrack,
+              scenes: script.scenes,
+              postCaption: script.postCaption,
+              hashtags: script.hashtags,
+              status: payload.publishMode === "autopilot" ? "Scheduled" : "Ready",
+              scheduledFor: `Today · ${payload.publishTime}`,
+              createdAt: now,
+              seed: Math.floor(Math.random() * 9000) + 100,
+            },
+          ];
+        })();
 
     setState((prev) => ({
       ...prev,
       series: [newSeries, ...prev.series],
-      episodes: [newEp, ...prev.episodes],
+      episodes: [...createdEpisodes, ...prev.episodes],
       selectedSeriesId: seriesId,
-      selectedEpisodeId: epId,
+      selectedEpisodeId: createdEpisodes[0].id,
     }));
     setActiveView("studio");
     setAutoPlaySignal((n) => n + 1);
-    notify(`Launched "${newSeries.title}" and generated Episode #1!`);
+    notify(
+      isMultiPart
+        ? `Launched "${newSeries.title}" with Part 1, Part 2 & Part 3 ready!`
+        : `Launched "${newSeries.title}" and generated Episode #1!`,
+    );
   };
 
   const handleGenerateEpisode = (seriesId: string) => {
@@ -222,9 +254,22 @@ export default function FacelessStudio({ onNotify }: Props) {
     { id: "home", label: "Home", icon: Home },
     { id: "create", label: "Create Series", icon: Wand2 },
     { id: "studio", label: "Studio & Videos", icon: Clapperboard },
+    { id: "voices", label: "Voice Lab", icon: Mic },
     { id: "autopilot", label: "Autopilot", icon: Zap },
     { id: "schedule", label: "Schedule & Channels", icon: Calendar },
   ];
+
+  const activeEpisode = state.episodes.find((e) => e.id === state.selectedEpisodeId) || state.episodes[0];
+  const handleSelectVoiceFromLab = (voiceId: VoicePersonaId) => {
+    if (activeEpisode) {
+      handleUpdateEpisode(activeEpisode.id, { voicePersona: voiceId });
+    }
+    void apiJson("/api/faceless/config", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ voicePersona: voiceId }),
+    }).catch(() => {});
+  };
 
   const showcaseIds = ["ep-myth-1", "ep-scary-1", "ep-anime-1", "ep-history-1"];
   const showcaseEpisodes = showcaseIds
@@ -343,7 +388,16 @@ export default function FacelessStudio({ onNotify }: Props) {
             initialCustomTopic={wizardSeed.customTopic}
             accounts={state.accounts}
             onOpenConnectModal={(p) => setConnectModalPlatform(p)}
+            onOpenVoiceLab={() => setActiveView("voices")}
             onLaunchSeries={handleLaunchSeries}
+          />
+        )}
+
+        {activeView === "voices" && (
+          <VoiceLabView
+            activeVoice={activeEpisode?.voicePersona || "deep-cinematic"}
+            onSelectVoice={handleSelectVoiceFromLab}
+            onNotify={notify}
           />
         )}
 
