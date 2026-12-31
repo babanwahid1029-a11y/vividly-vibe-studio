@@ -1,16 +1,22 @@
+import { apiUrl } from "../lib/autopilot";
 import { VOICE_PERSONAS } from "./data";
 import type { MusicTrackId, VoicePersonaId } from "./types";
 
 /**
- * 100% Procedural Multi-Instrument Web Audio API Music Synthesizer.
- * Zero external audio files — routed through a master GainNode into BOTH:
- * 1. audioCtx.destination (live speaker playback)
- * 2. MediaStreamAudioDestinationNode (for MediaRecorder .webm export with full music!)
- * 3. AnalyserNode (drives the live animated Equalizer HUD)
+ * Unified Web Audio Studio Mixer:
+ * - Synthesizes 5 100% No-Copyright procedural music tracks + scene transition swoosh SFX
+ * - Plays real Free Neural AI Narrator MP3s (/api/faceless/tts) AND user's own recorded voice (/api/faceless/voice/)
+ * - Automatically ducks background music while narrator speaks so voice is ALWAYS crystal clear
+ * - Routes BOTH Voice + Music + SFX into BOTH speakers (destination) AND MediaStreamAudioDestinationNode
+ *   so exported .webm videos contain 100% FULL AUDIO (Narrator Voice + Soundtrack + SFX)!
  */
 class FacelessMusicEngine {
   private ctx: AudioContext | null = null;
   private masterGain: GainNode | null = null;
+  private musicGain: GainNode | null = null;
+  private musicDuckGain: GainNode | null = null;
+  private voiceGain: GainNode | null = null;
+  private sfxGain: GainNode | null = null;
   private destinationStream: MediaStreamAudioDestinationNode | null = null;
   private analyser: AnalyserNode | null = null;
   private noiseBuffer: AudioBuffer | null = null;
@@ -21,15 +27,30 @@ class FacelessMusicEngine {
   private currentStep = 0;
   private activeTrack: MusicTrackId | null = null;
   private isPlaying = false;
-  private volume = 0.55;
+  private volume = 0.45;
   private muted = false;
+  private voiceVolume = 0.95;
+  private voiceMuted = false;
 
-  private ensureContext(): AudioContext {
+  public ensureContext(): AudioContext {
     if (!this.ctx) {
       const AudioCtx = window.AudioContext || (window as unknown as { webkitAudioContext: typeof AudioContext }).webkitAudioContext;
       this.ctx = new AudioCtx();
+
       this.masterGain = this.ctx.createGain();
-      this.masterGain.gain.value = this.muted ? 0 : this.volume;
+      this.masterGain.gain.value = 1.0;
+
+      this.musicGain = this.ctx.createGain();
+      this.musicGain.gain.value = this.muted ? 0 : this.volume;
+
+      this.musicDuckGain = this.ctx.createGain();
+      this.musicDuckGain.gain.value = 1.0;
+
+      this.voiceGain = this.ctx.createGain();
+      this.voiceGain.gain.value = this.voiceMuted ? 0 : this.voiceVolume;
+
+      this.sfxGain = this.ctx.createGain();
+      this.sfxGain.gain.value = 0.42;
 
       this.analyser = this.ctx.createAnalyser();
       this.analyser.fftSize = 64;
@@ -37,12 +58,16 @@ class FacelessMusicEngine {
 
       this.destinationStream = this.ctx.createMediaStreamDestination();
 
+      this.musicGain.connect(this.musicDuckGain);
+      this.musicDuckGain.connect(this.masterGain);
+      this.voiceGain.connect(this.masterGain);
+      this.sfxGain.connect(this.masterGain);
+
       this.masterGain.connect(this.analyser);
       this.analyser.connect(this.ctx.destination);
       this.masterGain.connect(this.destinationStream);
 
-      // Build reusable white-noise buffer for crisp hi-hats & snares
-      const len = this.ctx.sampleRate * 0.5;
+      const len = this.ctx.sampleRate * 0.6;
       const buf = this.ctx.createBuffer(1, len, this.ctx.sampleRate);
       const data = buf.getChannelData(0);
       for (let i = 0; i < len; i++) data[i] = Math.random() * 2 - 1;
@@ -58,17 +83,41 @@ class FacelessMusicEngine {
     this.ensureContext();
   }
 
+  public getVoiceOutputNode(): GainNode {
+    this.ensureContext();
+    return this.voiceGain!;
+  }
+
+  public setDucking(active: boolean): void {
+    if (!this.musicDuckGain || !this.ctx) return;
+    this.musicDuckGain.gain.setTargetAtTime(active ? 0.42 : 1.0, this.ctx.currentTime, 0.08);
+  }
+
+  public setVoiceVolume(v: number): void {
+    this.voiceVolume = Math.max(0, Math.min(1.4, v));
+    if (this.voiceGain && this.ctx) {
+      this.voiceGain.gain.setTargetAtTime(this.voiceMuted ? 0 : this.voiceVolume, this.ctx.currentTime, 0.03);
+    }
+  }
+
+  public setVoiceMuted(m: boolean): void {
+    this.voiceMuted = m;
+    if (this.voiceGain && this.ctx) {
+      this.voiceGain.gain.setTargetAtTime(this.voiceMuted ? 0 : this.voiceVolume, this.ctx.currentTime, 0.03);
+    }
+  }
+
   public setVolume(v: number): void {
     this.volume = Math.max(0, Math.min(1, v));
-    if (this.masterGain && this.ctx) {
-      this.masterGain.gain.setTargetAtTime(this.muted ? 0 : this.volume, this.ctx.currentTime, 0.03);
+    if (this.musicGain && this.ctx) {
+      this.musicGain.gain.setTargetAtTime(this.muted ? 0 : this.volume, this.ctx.currentTime, 0.03);
     }
   }
 
   public setMuted(m: boolean): void {
     this.muted = m;
-    if (this.masterGain && this.ctx) {
-      this.masterGain.gain.setTargetAtTime(this.muted ? 0 : this.volume, this.ctx.currentTime, 0.03);
+    if (this.musicGain && this.ctx) {
+      this.musicGain.gain.setTargetAtTime(this.muted ? 0 : this.volume, this.ctx.currentTime, 0.03);
     }
   }
 
@@ -82,17 +131,58 @@ class FacelessMusicEngine {
   }
 
   public getEqualizerBars(barCount = 12): number[] {
-    if (!this.analyser || !this.isPlaying || this.muted) {
+    if (!this.analyser) {
       return Array.from({ length: barCount }, () => 0.08);
     }
     const freq = new Uint8Array(this.analyser.frequencyBinCount);
     this.analyser.getByteFrequencyData(freq);
     const out: number[] = [];
     for (let i = 0; i < barCount; i++) {
-      const idx = Math.min(freq.length - 1, Math.floor((i / barCount) * (freq.length * 0.7)));
-      out.push(Math.max(0.1, Math.min(1, freq[idx] / 210)));
+      const idx = Math.min(freq.length - 1, Math.floor((i / barCount) * (freq.length * 0.72)));
+      out.push(Math.max(0.08, Math.min(1, freq[idx] / 205)));
     }
     return out;
+  }
+
+  /** Plays a smooth, zero-copyright cinematic swoosh + bass thump on scene cuts */
+  public playTransitionSfx(): void {
+    const ctx = this.ensureContext();
+    if (!this.sfxGain || !this.noiseBuffer) return;
+    const now = ctx.currentTime;
+
+    // Soft filtered swoosh
+    const src = ctx.createBufferSource();
+    src.buffer = this.noiseBuffer;
+    const bp = ctx.createBiquadFilter();
+    bp.type = "bandpass";
+    bp.frequency.setValueAtTime(360, now);
+    bp.frequency.exponentialRampToValueAtTime(1600, now + 0.14);
+    bp.frequency.exponentialRampToValueAtTime(280, now + 0.3);
+    bp.Q.value = 1.4;
+
+    const g = ctx.createGain();
+    g.gain.setValueAtTime(0.001, now);
+    g.gain.linearRampToValueAtTime(0.28, now + 0.1);
+    g.gain.exponentialRampToValueAtTime(0.001, now + 0.32);
+
+    src.connect(bp);
+    bp.connect(g);
+    g.connect(this.sfxGain);
+    src.start(now);
+    src.stop(now + 0.34);
+
+    // Subtle warm bass hit
+    const osc = ctx.createOscillator();
+    const og = ctx.createGain();
+    osc.type = "sine";
+    osc.frequency.setValueAtTime(115, now + 0.04);
+    osc.frequency.exponentialRampToValueAtTime(42, now + 0.22);
+    og.gain.setValueAtTime(0.35, now + 0.04);
+    og.gain.exponentialRampToValueAtTime(0.001, now + 0.24);
+    osc.connect(og);
+    og.connect(this.sfxGain);
+    osc.start(now + 0.04);
+    osc.stop(now + 0.26);
   }
 
   public start(trackId: MusicTrackId): void {
@@ -154,7 +244,7 @@ class FacelessMusicEngine {
 
   private schedulerTick(): void {
     if (!this.ctx || !this.isPlaying || !this.activeTrack) return;
-    const stepDur = 60 / this.bpmFor(this.activeTrack) / 4; // 16th-note resolution
+    const stepDur = 60 / this.bpmFor(this.activeTrack) / 4;
     while (this.nextNoteTime < this.ctx.currentTime + 0.14) {
       this.triggerStep(this.activeTrack, this.currentStep, this.nextNoteTime, stepDur);
       this.nextNoteTime += stepDur;
@@ -175,7 +265,7 @@ class FacelessMusicEngine {
     cutoff = 2400,
     attack = 0.012,
   ) {
-    if (!this.ctx || !this.masterGain) return;
+    if (!this.ctx || !this.musicGain) return;
     const osc = this.ctx.createOscillator();
     const filter = this.ctx.createBiquadFilter();
     const g = this.ctx.createGain();
@@ -190,13 +280,13 @@ class FacelessMusicEngine {
 
     osc.connect(filter);
     filter.connect(g);
-    g.connect(this.masterGain);
+    g.connect(this.musicGain);
     osc.start(time);
     osc.stop(time + dur + 0.04);
   }
 
-  private playKick(time: number, gainLevel = 0.55, startHz = 135, endHz = 42, decay = 0.22) {
-    if (!this.ctx || !this.masterGain) return;
+  private playKick(time: number, gainLevel = 0.52, startHz = 135, endHz = 42, decay = 0.22) {
+    if (!this.ctx || !this.musicGain) return;
     const osc = this.ctx.createOscillator();
     const g = this.ctx.createGain();
     osc.type = "sine";
@@ -205,13 +295,13 @@ class FacelessMusicEngine {
     g.gain.setValueAtTime(gainLevel, time);
     g.gain.exponentialRampToValueAtTime(0.0001, time + decay);
     osc.connect(g);
-    g.connect(this.masterGain);
+    g.connect(this.musicGain);
     osc.start(time);
     osc.stop(time + decay + 0.02);
   }
 
-  private playHat(time: number, gainLevel = 0.12, dur = 0.055, hpFreq = 7200) {
-    if (!this.ctx || !this.masterGain || !this.noiseBuffer) return;
+  private playHat(time: number, gainLevel = 0.11, dur = 0.05, hpFreq = 7200) {
+    if (!this.ctx || !this.musicGain || !this.noiseBuffer) return;
     const src = this.ctx.createBufferSource();
     src.buffer = this.noiseBuffer;
     const filter = this.ctx.createBiquadFilter();
@@ -222,13 +312,13 @@ class FacelessMusicEngine {
     g.gain.exponentialRampToValueAtTime(0.0001, time + dur);
     src.connect(filter);
     filter.connect(g);
-    g.connect(this.masterGain);
+    g.connect(this.musicGain);
     src.start(time);
     src.stop(time + dur + 0.01);
   }
 
-  private playSnare(time: number, gainLevel = 0.18) {
-    if (!this.ctx || !this.masterGain || !this.noiseBuffer) return;
+  private playSnare(time: number, gainLevel = 0.16) {
+    if (!this.ctx || !this.musicGain || !this.noiseBuffer) return;
     const src = this.ctx.createBufferSource();
     src.buffer = this.noiseBuffer;
     const filter = this.ctx.createBiquadFilter();
@@ -239,47 +329,40 @@ class FacelessMusicEngine {
     g.gain.exponentialRampToValueAtTime(0.0001, time + 0.14);
     src.connect(filter);
     filter.connect(g);
-    g.connect(this.masterGain);
+    g.connect(this.musicGain);
     src.start(time);
     src.stop(time + 0.16);
   }
 
   private triggerStep(track: MusicTrackId, step: number, t: number, d: number) {
-    const bar = Math.floor(step / 16); // 0..3
+    const bar = Math.floor(step / 16);
     const beatStep = step % 16;
 
     if (track === "olympus-rise") {
-      // 100 BPM Cinematic Pulse: Dm -> Bb -> C -> A bass ostinato + minor strings + epic kick/hat
-      const roots = [38, 34, 36, 33]; // D2, Bb1, C2, A1
+      const roots = [38, 34, 36, 33];
       const chords = [
-        [62, 65, 69], // Dm
-        [58, 62, 65], // Bb
-        [60, 64, 67], // C
-        [57, 61, 64], // A
+        [62, 65, 69],
+        [58, 62, 65],
+        [60, 64, 67],
+        [57, 61, 64],
       ];
       if (beatStep % 2 === 0) {
-        const accent = beatStep % 4 === 0 ? 0.24 : 0.16;
-        this.playTone(this.midiToFreq(roots[bar]), t, d * 1.85, "sawtooth", accent, 520, 0.01);
+        this.playTone(this.midiToFreq(roots[bar]), t, d * 1.85, "sawtooth", beatStep % 4 === 0 ? 0.24 : 0.16, 520, 0.01);
       }
       if (beatStep === 0) {
         chords[bar].forEach((m) => this.playTone(this.midiToFreq(m), t, d * 15.5, "sawtooth", 0.075, 1150, 0.22));
       }
       if (beatStep === 0 || beatStep === 6 || beatStep === 8 || beatStep === 14) {
-        this.playKick(t, 0.48, 130, 38, 0.24);
+        this.playKick(t, 0.46, 130, 38, 0.24);
       }
-      if (beatStep % 2 === 1) {
-        this.playHat(t, 0.08, 0.045, 7600);
-      }
+      if (beatStep % 2 === 1) this.playHat(t, 0.08, 0.045, 7600);
       return;
     }
 
     if (track === "midnight-fog") {
-      // 76 BPM Dark Thriller: heartbeat double-kick, low C cello drone, eerie minor chimes
-      if (beatStep === 0 || beatStep === 3) {
-        this.playKick(t, beatStep === 0 ? 0.46 : 0.3, 86, 34, 0.26);
-      }
+      if (beatStep === 0 || beatStep === 3) this.playKick(t, beatStep === 0 ? 0.44 : 0.28, 86, 34, 0.26);
       if (beatStep === 0) {
-        const drone = bar % 2 === 0 ? 36 : 35; // C2 -> B1 tension
+        const drone = bar % 2 === 0 ? 36 : 35;
         this.playTone(this.midiToFreq(drone), t, d * 16, "sawtooth", 0.16, 260, 0.35);
         this.playTone(this.midiToFreq(drone + 12), t, d * 16, "triangle", 0.07, 420, 0.4);
       }
@@ -293,12 +376,11 @@ class FacelessMusicEngine {
     }
 
     if (track === "tokyo-2am") {
-      // 84 BPM Lo-Fi Chill: warm Rhodes 7th chords (Fmaj7 -> Em7 -> Dm7 -> Cmaj7), soft kick/hat
       const chords = [
-        [53, 57, 60, 64], // Fmaj7
-        [52, 55, 59, 62], // Em7
-        [50, 53, 57, 60], // Dm7
-        [48, 52, 55, 59], // Cmaj7
+        [53, 57, 60, 64],
+        [52, 55, 59, 62],
+        [50, 53, 57, 60],
+        [48, 52, 55, 59],
       ];
       if (beatStep === 0 || beatStep === 10) {
         const vol = beatStep === 0 ? 0.095 : 0.065;
@@ -306,12 +388,8 @@ class FacelessMusicEngine {
           this.playTone(this.midiToFreq(m), t + idx * 0.015, d * 6.5, "triangle", vol, 1250, 0.025),
         );
       }
-      if (beatStep === 0 || beatStep === 10) {
-        this.playKick(t, 0.36, 105, 44, 0.19);
-      }
-      if (beatStep === 4 || beatStep === 12) {
-        this.playSnare(t, 0.12);
-      }
+      if (beatStep === 0 || beatStep === 10) this.playKick(t, 0.35, 105, 44, 0.19);
+      if (beatStep === 4 || beatStep === 12) this.playSnare(t, 0.12);
       if (beatStep % 2 === 0) {
         const swing = beatStep % 4 === 2 ? 0.018 : 0;
         this.playHat(t + swing, beatStep % 4 === 0 ? 0.075 : 0.05, 0.04, 5800);
@@ -320,40 +398,31 @@ class FacelessMusicEngine {
     }
 
     if (track === "momentum-hook") {
-      // 116 BPM Upbeat Viral: plucked arp (Am -> F -> C -> G), punchy bass, crisp percussion
       const arps = [
-        [69, 72, 76, 81], // Am
-        [65, 69, 72, 77], // F
-        [60, 64, 67, 72], // C
-        [67, 71, 74, 79], // G
+        [69, 72, 76, 81],
+        [65, 69, 72, 77],
+        [60, 64, 67, 72],
+        [67, 71, 74, 79],
       ];
-      const bassNotes = [45, 41, 48, 43]; // A2, F2, C3, G2
-      const arpNote = arps[bar][beatStep % 4];
-      this.playTone(this.midiToFreq(arpNote), t, d * 1.35, "triangle", 0.14, 3400, 0.005);
+      const bassNotes = [45, 41, 48, 43];
+      this.playTone(this.midiToFreq(arps[bar][beatStep % 4]), t, d * 1.35, "triangle", 0.14, 3400, 0.005);
       if (beatStep % 4 === 0 || beatStep === 14) {
-        this.playTone(this.midiToFreq(bassNotes[bar]), t, d * 2.2, "sawtooth", 0.21, 680, 0.008);
+        this.playTone(this.midiToFreq(bassNotes[bar]), t, d * 2.2, "sawtooth", 0.2, 680, 0.008);
       }
-      if (beatStep % 4 === 0) {
-        this.playKick(t, 0.5, 145, 44, 0.18);
-      }
-      if (beatStep === 4 || beatStep === 12) {
-        this.playSnare(t, 0.16);
-      }
-      if (beatStep % 2 === 1) {
-        this.playHat(t, 0.09, 0.038, 8200);
-      }
+      if (beatStep % 4 === 0) this.playKick(t, 0.48, 145, 44, 0.18);
+      if (beatStep === 4 || beatStep === 12) this.playSnare(t, 0.15);
+      if (beatStep % 2 === 1) this.playHat(t, 0.085, 0.038, 8200);
       return;
     }
 
     if (track === "lost-horizon") {
-      // 88 BPM Ambient Harp: shimmering open-fifth pad + cascading pentatonic harp plucks
       const padChords = [
-        [48, 55, 62], // C5/9
-        [45, 52, 59], // A5/9
-        [41, 48, 55], // F5/9
-        [43, 50, 57], // G5/9
+        [48, 55, 62],
+        [45, 52, 59],
+        [41, 48, 55],
+        [43, 50, 57],
       ];
-      const harpScale = [60, 62, 64, 67, 69, 72, 74, 76, 79]; // C major pentatonic
+      const harpScale = [60, 62, 64, 67, 69, 72, 74, 76, 79];
       if (beatStep === 0) {
         padChords[bar].forEach((m) => this.playTone(this.midiToFreq(m), t, d * 16.5, "sine", 0.085, 1600, 0.45));
       }
@@ -361,102 +430,155 @@ class FacelessMusicEngine {
         const idx = (bar * 3 + Math.floor(beatStep / 2)) % harpScale.length;
         const freq = this.midiToFreq(harpScale[idx]);
         this.playTone(freq, t, d * 4.2, "triangle", 0.12, 3200, 0.006);
-        // Subtle echo pluck
         this.playTone(freq, t + d * 1.5, d * 3.0, "sine", 0.045, 2200, 0.008);
       }
     }
   }
 }
 
+export const musicEngine = new FacelessMusicEngine();
+
 /**
- * Web Speech API Voiceover Engine.
- * - Unlocks synchronously inside click handlers
- * - Avoids Chrome's cancel-then-speak silent race condition
- * - Uses a Chrome keepalive resume() timer while speaking
- * - Matches natural system voices to each persona's pitch & rate
+ * Studio Narrator Engine:
+ * 1. Primary: Free Neural AI Reader MP3 via /api/faceless/tts OR user's own recorded clip (/api/faceless/voice/)
+ *    decoded into AudioBuffer and routed into musicEngine's Web Audio mixer (with auto-ducking & .webm recording!)
+ * 2. Automatic graceful fallback: Web Speech API if backend server is unreachable
  */
 class FacelessVoiceEngine {
-  private volume = 0.9;
+  private volume = 0.95;
   private muted = false;
+  private activeSource: AudioBufferSourceNode | null = null;
+  private bufferCache = new Map<string, AudioBuffer>();
+  private speaking = false;
+  private speakToken = 0;
   private keepAliveTimer: number | null = null;
   private pendingSpeakTimer: number | null = null;
-  private speaking = false;
 
   public setVolume(v: number): void {
-    this.volume = Math.max(0, Math.min(1, v));
+    this.volume = Math.max(0, Math.min(1.2, v));
+    musicEngine.setVoiceVolume(this.volume);
   }
 
   public setMuted(m: boolean): void {
     this.muted = m;
+    musicEngine.setVoiceMuted(m);
     if (m) this.stop();
   }
 
   public isSpeaking(): boolean {
-    return this.speaking || (typeof window !== "undefined" && "speechSynthesis" in window && window.speechSynthesis.speaking);
+    return this.speaking;
   }
 
-  private pickVoice(personaId: VoicePersonaId): SpeechSynthesisVoice | null {
-    if (typeof window === "undefined" || !("speechSynthesis" in window)) return null;
-    const voices = window.speechSynthesis.getVoices();
-    if (!voices.length) return null;
+  public async loadAudioBuffer(text: string, personaId: VoicePersonaId, customVoiceFile?: string): Promise<AudioBuffer | null> {
+    const ctx = musicEngine.ensureContext();
+    const cacheKey = customVoiceFile ? `custom:${customVoiceFile}` : `tts:${personaId}:${text.trim()}`;
+    const cached = this.bufferCache.get(cacheKey);
+    if (cached) return cached;
 
-    const english = voices.filter((v) => /^en/i.test(v.lang));
-    const pool = english.length ? english : voices;
-
-    const preferPatterns: Record<VoicePersonaId, RegExp[]> = {
-      "deep-cinematic": [/guy|christopher|andrew|brian|daniel|george|google uk english male|male/i, /natural|neural|online/i],
-      suspense: [/ryan|eric|stephen|daniel|google uk english male|david/i, /natural|neural/i],
-      "viral-hook": [/aria|jenny|samantha|google us english|andrew|mark/i, /natural|neural/i],
-      documentary: [/libby|sonia|brian|george|google uk english|arthur|daniel/i, /natural|neural/i],
-    };
-
-    for (const rx of preferPatterns[personaId]) {
-      const hit = pool.find((v) => rx.test(v.name));
-      if (hit) return hit;
+    try {
+      let res: Response;
+      if (customVoiceFile) {
+        res = await fetch(apiUrl(`/api/faceless/voice/${encodeURIComponent(customVoiceFile)}`));
+      } else {
+        const effPersona = personaId === "my-voice" ? "deep-cinematic" : personaId;
+        res = await fetch(apiUrl("/api/faceless/tts"), {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ text: text.trim(), voicePersona: effPersona }),
+        });
+      }
+      if (!res.ok) return null;
+      const arr = await res.arrayBuffer();
+      if (arr.byteLength < 400) return null;
+      const decoded = await ctx.decodeAudioData(arr.slice(0));
+      this.bufferCache.set(cacheKey, decoded);
+      if (this.bufferCache.size > 40) {
+        const first = this.bufferCache.keys().next().value;
+        if (first) this.bufferCache.delete(first);
+      }
+      return decoded;
+    } catch {
+      return null;
     }
-    return pool.find((v) => /natural|online|google/i.test(v.name)) || pool[0];
   }
 
-  /**
-   * Call synchronously inside click handlers to unlock speechSynthesis and speak immediately.
-   */
-  public speak(text: string, personaId: VoicePersonaId, onEnd?: () => void): void {
-    if (this.muted || !text.trim()) return;
+  public playBuffer(buf: AudioBuffer, onEnd?: () => void): void {
+    if (this.muted) return;
+    const ctx = musicEngine.ensureContext();
+    this.stopCurrentBufferOnly();
+
+    const src = ctx.createBufferSource();
+    src.buffer = buf;
+    src.connect(musicEngine.getVoiceOutputNode());
+    this.activeSource = src;
+    this.speaking = true;
+    musicEngine.setDucking(true);
+
+    src.onended = () => {
+      if (this.activeSource === src) {
+        this.activeSource = null;
+        this.speaking = false;
+        musicEngine.setDucking(false);
+        onEnd?.();
+      }
+    };
+    src.start(0);
+  }
+
+  public speak(text: string, personaId: VoicePersonaId, onEnd?: () => void, customVoiceFile?: string): void {
+    if (this.muted || (!text.trim() && !customVoiceFile)) return;
+    musicEngine.unlock();
+    this.stop();
+    const myToken = ++this.speakToken;
+
+    void this.loadAudioBuffer(text, personaId, customVoiceFile).then((buf) => {
+      if (myToken !== this.speakToken || this.muted) return;
+      if (buf) {
+        this.playBuffer(buf, onEnd);
+      } else {
+        this.speakWebSpeechFallback(text, personaId, onEnd);
+      }
+    });
+  }
+
+  private speakWebSpeechFallback(text: string, personaId: VoicePersonaId, onEnd?: () => void): void {
     if (typeof window === "undefined" || !("speechSynthesis" in window)) return;
     const synth = window.speechSynthesis;
-
-    this.clearTimers();
     const persona = VOICE_PERSONAS.find((p) => p.id === personaId) || VOICE_PERSONAS[0];
 
     const doSpeak = () => {
       const utter = new SpeechSynthesisUtterance(text.trim());
-      const voice = this.pickVoice(personaId);
-      if (voice) utter.voice = voice;
+      const voices = synth.getVoices();
+      const english = voices.filter((v) => /^en/i.test(v.lang));
+      if (english.length) utter.voice = english[0];
       utter.pitch = persona.pitch;
       utter.rate = persona.rate;
-      utter.volume = Math.max(0.05, Math.min(1, this.volume));
-
+      utter.volume = Math.max(0.1, Math.min(1, this.volume));
       utter.onstart = () => {
         this.speaking = true;
-        this.startKeepAlive();
+        musicEngine.setDucking(true);
+        this.keepAliveTimer = window.setInterval(() => {
+          if (!synth.speaking) return;
+          synth.pause();
+          synth.resume();
+        }, 9500);
       };
       utter.onend = () => {
         this.speaking = false;
-        this.clearKeepAlive();
+        musicEngine.setDucking(false);
+        this.clearWebSpeechTimers();
         onEnd?.();
       };
       utter.onerror = () => {
         this.speaking = false;
-        this.clearKeepAlive();
+        musicEngine.setDucking(false);
+        this.clearWebSpeechTimers();
         onEnd?.();
       };
-
       synth.resume();
       synth.speak(utter);
     };
 
-    // Avoid Chrome's cancel()-then-immediate-speak() swallow bug:
-    // If nothing is currently speaking, speak synchronously inside the user gesture!
     if (synth.speaking || synth.pending) {
       synth.cancel();
       this.pendingSpeakTimer = window.setTimeout(doSpeak, 45);
@@ -465,37 +587,34 @@ class FacelessVoiceEngine {
     }
   }
 
+  private stopCurrentBufferOnly(): void {
+    if (this.activeSource) {
+      try {
+        this.activeSource.onended = null;
+        this.activeSource.stop();
+      } catch {
+        /* ignore */
+      }
+      this.activeSource = null;
+    }
+  }
+
   public stop(): void {
-    this.clearTimers();
+    this.speakToken++;
+    this.stopCurrentBufferOnly();
+    this.clearWebSpeechTimers();
     this.speaking = false;
+    musicEngine.setDucking(false);
     if (typeof window !== "undefined" && "speechSynthesis" in window) {
       window.speechSynthesis.cancel();
     }
   }
 
-  private startKeepAlive(): void {
-    this.clearKeepAlive();
-    this.keepAliveTimer = window.setInterval(() => {
-      if (typeof window === "undefined" || !("speechSynthesis" in window)) return;
-      const synth = window.speechSynthesis;
-      if (!synth.speaking) {
-        this.clearKeepAlive();
-        return;
-      }
-      synth.pause();
-      synth.resume();
-    }, 9500);
-  }
-
-  private clearKeepAlive(): void {
+  private clearWebSpeechTimers(): void {
     if (this.keepAliveTimer !== null) {
       clearInterval(this.keepAliveTimer);
       this.keepAliveTimer = null;
     }
-  }
-
-  private clearTimers(): void {
-    this.clearKeepAlive();
     if (this.pendingSpeakTimer !== null) {
       clearTimeout(this.pendingSpeakTimer);
       this.pendingSpeakTimer = null;
@@ -503,5 +622,19 @@ class FacelessVoiceEngine {
   }
 }
 
-export const musicEngine = new FacelessMusicEngine();
 export const voiceEngine = new FacelessVoiceEngine();
+
+/** Uploads a recorded or picked user voice clip ("My Own Voice") to the local server */
+export async function uploadCustomVoiceClip(blob: Blob, fileName = "my-voice.webm"): Promise<{ fileName: string; url: string }> {
+  const res = await fetch(apiUrl("/api/faceless/voice-upload"), {
+    method: "POST",
+    headers: {
+      "Content-Type": blob.type || "audio/webm",
+      "X-Voice-Filename": encodeURIComponent(fileName),
+    },
+    body: blob,
+  });
+  const data = await res.json().catch(() => ({}));
+  if (!res.ok) throw new Error(data.error || "Could not upload voice clip.");
+  return data as { fileName: string; url: string };
+}

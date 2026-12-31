@@ -139,7 +139,7 @@ export function apiUrl(path: string): string {
   return `${base}${path.startsWith("/") ? path : `/${path}`}`;
 }
 
-async function apiJson<T>(url: string, init?: RequestInit): Promise<T> {
+export async function apiJson<T>(url: string, init?: RequestInit): Promise<T> {
   const res = await fetch(apiUrl(url), init);
   const data = await res.json().catch(() => ({}));
   if (!res.ok) {

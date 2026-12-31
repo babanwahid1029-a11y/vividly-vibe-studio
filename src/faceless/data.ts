@@ -201,39 +201,61 @@ export const VOICE_PERSONAS: Array<{
   pitch: number;
   rate: number;
   sampleLine: string;
-  preferFemale?: boolean;
+  badge: string;
 }> = [
   {
     id: "deep-cinematic",
-    name: "Deep Cinematic",
-    description: "Commanding trailer baritone for myths & legends",
-    pitch: 0.78,
+    name: "Christopher · Deep Cinematic",
+    description: "Free Neural AI trailer baritone for myths & legends",
+    pitch: 0.8,
     rate: 0.94,
     sampleLine: "Before time had a name, three titans forged a weapon even Zeus feared.",
+    badge: "Free Neural AI",
   },
   {
     id: "suspense",
-    name: "Suspense",
-    description: "Measured eerie cadence for horror & mysteries",
+    name: "Ryan · Suspense Thriller",
+    description: "Free Neural AI eerie British narrator for mysteries & horror",
     pitch: 0.84,
-    rate: 0.88,
+    rate: 0.89,
     sampleLine: "At three twelve AM, the hallway camera detected footsteps outside my locked door.",
+    badge: "Free Neural AI",
   },
   {
     id: "viral-hook",
-    name: "Viral Hook",
-    description: "Fast punchy narrator engineered for 3-second retention",
-    pitch: 1.06,
-    rate: 1.08,
+    name: "Andrew · Viral Hook",
+    description: "Free Neural AI fast punchy reader built for 3-second retention",
+    pitch: 1.04,
+    rate: 1.06,
     sampleLine: "Stop scrolling! You are about to hear the most unbelievable twist ever caught on record.",
+    badge: "Free Neural AI",
   },
   {
     id: "documentary",
-    name: "Documentary",
-    description: "Crisp authoritative storytelling for history & true stories",
-    pitch: 0.95,
-    rate: 0.98,
+    name: "Sonia · Documentary",
+    description: "Free Neural AI crisp storyteller for history & true stories",
+    pitch: 0.98,
+    rate: 0.97,
     sampleLine: "In the winter of 1453, an empire that stood for a thousand years changed forever.",
+    badge: "Free Neural AI",
+  },
+  {
+    id: "warm-storyteller",
+    name: "Brian · Warm Storyteller",
+    description: "Free Neural AI smooth natural voice for viral & kindness stories",
+    pitch: 0.94,
+    rate: 0.98,
+    sampleLine: "One quiet moment of kindness changed a stranger's life forever.",
+    badge: "Free Neural AI",
+  },
+  {
+    id: "my-voice",
+    name: "My Own Voice",
+    description: "Record your own voice via mic or upload an MP3/WAV narration",
+    pitch: 1.0,
+    rate: 1.0,
+    sampleLine: "Record or upload your own voice clip on any scene below.",
+    badge: "Custom Mic",
   },
 ];
 

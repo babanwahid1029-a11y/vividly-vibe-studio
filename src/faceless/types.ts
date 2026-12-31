@@ -1,4 +1,4 @@
-export type FacelessView = "home" | "create" | "studio" | "schedule";
+export type FacelessView = "home" | "create" | "studio" | "autopilot" | "schedule";
 
 export type ArtStyleId = "cinematic-4k" | "dark-realism" | "vibrant-anime" | "oil-painting";
 
@@ -6,7 +6,7 @@ export type CaptionStyleId = "bold-yellow" | "neon-violet" | "minimal-white" | "
 
 export type ColorGradeId = "cinematic" | "warm-gold" | "cold-noir" | "neon-vivid";
 
-export type VoicePersonaId = "deep-cinematic" | "suspense" | "viral-hook" | "documentary";
+export type VoicePersonaId = "deep-cinematic" | "suspense" | "viral-hook" | "documentary" | "warm-storyteller" | "my-voice";
 
 export type MusicTrackId = "olympus-rise" | "midnight-fog" | "tokyo-2am" | "momentum-hook" | "lost-horizon";
 
@@ -40,6 +40,7 @@ export interface Episode {
   voicePersona: VoicePersonaId;
   musicTrack: MusicTrackId;
   scenes: [string, string, string, string];
+  customVoiceFiles?: [string, string, string, string];
   postCaption: string;
   hashtags: string;
   status: EpisodeStatus;

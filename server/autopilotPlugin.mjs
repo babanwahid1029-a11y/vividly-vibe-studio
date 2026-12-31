@@ -13,6 +13,20 @@ import {
   upsertRunRecord,
 } from "./autopilotStore.mjs";
 import { discoverAndPrepareClips, makeSocialMetadata } from "./discovery.mjs";
+import {
+  FACELESS_SCRIPT_BANK,
+  NEURAL_VOICE_MAP,
+  renderFacelessEpisodeOnServer,
+  synthesizeNeuralVoice,
+} from "./facelessEngine.mjs";
+import {
+  FACELESS_VOICES_DIR,
+  ensureFacelessDirs,
+  loadFacelessConfig,
+  loadFacelessHistory,
+  saveFacelessConfig,
+  upsertFacelessRun,
+} from "./facelessStore.mjs";
 import { renderRankingVideoOnServer } from "./serverRenderer.mjs";
 import {
   applyChannelBranding,
@@ -436,6 +450,172 @@ async function executeBrandApplyJob(job, payload) {
   }
 }
 
+function ensureTodayFacelessSlots(cfg) {
+  const today = todayKey();
+  if (cfg.schedule.todayDate === today && Array.isArray(cfg.schedule.todaySlots) && cfg.schedule.todaySlots.length) {
+    return cfg;
+  }
+  const todaySlots = generateDailySlots(
+    cfg.schedule.minPerDay,
+    cfg.schedule.maxPerDay,
+    cfg.schedule.windowStart,
+    cfg.schedule.windowEnd,
+  );
+  return saveFacelessConfig({
+    schedule: {
+      ...cfg.schedule,
+      todayDate: today,
+      todaySlots,
+      completedSlots: [],
+    },
+  });
+}
+
+async function executeFacelessAutopilotJob(job, payload = {}) {
+  const cfg = loadFacelessConfig();
+  const hist = loadFacelessHistory();
+  const platforms = {
+    youtube: payload.platforms?.youtube ?? cfg.platforms.youtube,
+    tiktok: payload.platforms?.tiktok ?? cfg.platforms.tiktok,
+  };
+  const shouldPublish = payload.publish ?? cfg.autoPublishAfterRender ?? false;
+
+  // Pick a script matching user's preferred niches (or explicit payload.niche)
+  const activeNiches = payload.niche
+    ? [payload.niche]
+    : (payload.niches?.length ? payload.niches : cfg.niches) || [];
+  const pool = activeNiches.length
+    ? FACELESS_SCRIPT_BANK.filter((s) => activeNiches.some((n) => n.toLowerCase() === s.niche.toLowerCase()))
+    : FACELESS_SCRIPT_BANK;
+  const effectivePool = pool.length ? pool : FACELESS_SCRIPT_BANK;
+  const unused = effectivePool.filter((s) => !hist.usedTitles.includes(s.title));
+  const picked = (unused.length ? unused : effectivePool)[Math.floor(Math.random() * (unused.length ? unused.length : effectivePool.length))];
+
+  const niche = payload.niche || picked.niche;
+  const title = payload.title || picked.title;
+  const scenes = Array.isArray(payload.scenes) && payload.scenes.length ? payload.scenes : picked.scenes;
+  const artStyle = payload.artStyle && payload.artStyle !== "auto"
+    ? payload.artStyle
+    : cfg.artStyle !== "auto"
+      ? cfg.artStyle
+      : picked.artStyle;
+  const captionStyle = payload.captionStyle || cfg.captionStyle || picked.captionStyle;
+  const colorGrade = payload.colorGrade && payload.colorGrade !== "auto"
+    ? payload.colorGrade
+    : cfg.colorGrade !== "auto"
+      ? cfg.colorGrade
+      : picked.colorGrade;
+  const voicePersona = payload.voicePersona || cfg.voicePersona || picked.voicePersona;
+  const musicTrack = payload.musicTrack && payload.musicTrack !== "auto"
+    ? payload.musicTrack
+    : cfg.musicTrack !== "auto"
+      ? cfg.musicTrack
+      : picked.musicTrack;
+  const customVoicePaths = Array.isArray(payload.customVoiceFiles)
+    ? payload.customVoiceFiles.map((f) => (f ? join(FACELESS_VOICES_DIR, basename(String(f))) : ""))
+    : [];
+
+  const runRecord = {
+    id: job.id,
+    createdAt: job.createdAt,
+    niche,
+    title,
+    artStyle,
+    captionStyle,
+    colorGrade,
+    voicePersona,
+    musicTrack,
+    status: "running",
+    exportFileName: null,
+    exportUrl: null,
+    qa: null,
+    publishResults: null,
+    error: null,
+  };
+  upsertFacelessRun(runRecord);
+
+  try {
+    const rendered = await renderFacelessEpisodeOnServer({
+      title,
+      niche,
+      artStyle,
+      captionStyle,
+      colorGrade,
+      voicePersona,
+      musicTrack,
+      musicVolume: payload.musicVolume ?? cfg.musicVolume ?? 0.28,
+      sfxEnabled: payload.sfxEnabled ?? cfg.sfxEnabled ?? true,
+      scenes,
+      customVoicePaths,
+      watermark: payload.watermark ?? cfg.watermark ?? "@VividlyVibe",
+      customHashtags: payload.customHashtags ?? cfg.customHashtags ?? "#kurd #slemany #kurdistan #erbil #hawler #suli #suly",
+      youtubeHandle: cfg.youtubeChannelHandle ?? "@VividlyVibe-16",
+      onProgress: ({ stage, progress }) => {
+        job.progress = shouldPublish ? progress * 0.78 : progress;
+        pushLog(job, stage);
+      },
+    });
+
+    runRecord.exportFileName = rendered.fileName;
+    runRecord.exportUrl = `/api/autopilot/export/${encodeURIComponent(rendered.fileName)}`;
+    runRecord.qa = rendered.qa;
+    upsertFacelessRun(runRecord);
+
+    let publishResults = null;
+    if (shouldPublish && (platforms.youtube || platforms.tiktok)) {
+      job.progress = 0.82;
+      pushLog(job, "Publishing QA-verified Faceless episode to YouTube Shorts & TikTok…");
+      publishResults = await publishToStudios({
+        videoPath: rendered.filePath,
+        youtubeTitle: rendered.social.youtubeTitle,
+        tiktokCaption: rendered.social.tiktokCaption,
+        description: rendered.social.description,
+        visibility: payload.visibility ?? cfg.visibility ?? "public",
+        madeForKids: payload.madeForKids ?? cfg.madeForKids ?? false,
+        platforms,
+        onLog: (msg) => pushLog(job, msg),
+      });
+    }
+
+    job.status = "done";
+    job.progress = 1;
+    job.finishedAt = new Date().toISOString();
+    job.result = {
+      niche,
+      title,
+      artStyle,
+      captionStyle,
+      colorGrade,
+      voicePersona,
+      musicTrack,
+      voiceEngineUsed: rendered.voiceEngineUsed,
+      duration: rendered.duration,
+      sceneDurations: rendered.sceneDurations,
+      social: rendered.social,
+      exportFileName: rendered.fileName,
+      exportUrl: runRecord.exportUrl,
+      exportSize: rendered.size,
+      qa: rendered.qa,
+      publishResults,
+    };
+
+    runRecord.status = "done";
+    runRecord.publishResults = publishResults;
+    upsertFacelessRun(runRecord);
+  } catch (err) {
+    job.status = "error";
+    job.error = err instanceof Error ? err.message : String(err);
+    job.finishedAt = new Date().toISOString();
+    pushLog(job, `Faceless Autopilot failed: ${job.error}`);
+
+    runRecord.status = "error";
+    runRecord.error = job.error;
+    upsertFacelessRun(runRecord);
+  } finally {
+    if (runningJobId === job.id) runningJobId = null;
+  }
+}
+
 /**
  * Autonomous 3-6 Videos/Day Scheduler:
  * Fires automatically across spaced slots without requiring any user prompts.
@@ -445,34 +625,59 @@ function startAutonomousScheduler() {
   schedulerInterval = setInterval(() => {
     try {
       if (runningJobId) return;
-      let cfg = loadConfig();
-      if (!cfg.schedule?.enabled) return;
-
-      cfg = ensureTodayScheduleSlots(cfg);
       const now = new Date();
       const nowMin = now.getHours() * 60 + now.getMinutes();
-      const completed = new Set(cfg.schedule.completedSlots || []);
 
-      // Find the earliest due slot that hasn't run today (within a 45-min grace window).
-      const dueSlot = (cfg.schedule.todaySlots || []).find((slot) => {
-        if (completed.has(slot)) return false;
-        const slotMin = parseMinutes(slot, -1);
-        return slotMin >= 0 && nowMin >= slotMin && nowMin - slotMin <= 45;
-      });
+      // 1. Check Ranking Shorts Autopilot
+      let cfg = loadConfig();
+      if (cfg.schedule?.enabled) {
+        cfg = ensureTodayScheduleSlots(cfg);
+        const completed = new Set(cfg.schedule.completedSlots || []);
+        const dueSlot = (cfg.schedule.todaySlots || []).find((slot) => {
+          if (completed.has(slot)) return false;
+          const slotMin = parseMinutes(slot, -1);
+          return slotMin >= 0 && nowMin >= slotMin && nowMin - slotMin <= 45;
+        });
 
-      if (!dueSlot) return;
+        if (dueSlot) {
+          completed.add(dueSlot);
+          saveConfig({
+            schedule: {
+              ...cfg.schedule,
+              completedSlots: Array.from(completed),
+            },
+          });
+          const job = createJob("autopilot", { trigger: `schedule:${dueSlot}` });
+          runningJobId = job.id;
+          void executeFullAutopilotJob(job, {});
+          return;
+        }
+      }
 
-      completed.add(dueSlot);
-      saveConfig({
-        schedule: {
-          ...cfg.schedule,
-          completedSlots: Array.from(completed),
-        },
-      });
+      // 2. Check FacelessStudio Autopilot (only when explicitly enabled by user!)
+      let fcfg = loadFacelessConfig();
+      if (fcfg.schedule?.enabled) {
+        fcfg = ensureTodayFacelessSlots(fcfg);
+        const fCompleted = new Set(fcfg.schedule.completedSlots || []);
+        const fDueSlot = (fcfg.schedule.todaySlots || []).find((slot) => {
+          if (fCompleted.has(slot)) return false;
+          const slotMin = parseMinutes(slot, -1);
+          return slotMin >= 0 && nowMin >= slotMin && nowMin - slotMin <= 45;
+        });
 
-      const job = createJob("autopilot", { trigger: `schedule:${dueSlot}` });
-      runningJobId = job.id;
-      void executeFullAutopilotJob(job, {});
+        if (fDueSlot) {
+          fCompleted.add(fDueSlot);
+          saveFacelessConfig({
+            schedule: {
+              ...fcfg.schedule,
+              completedSlots: Array.from(fCompleted),
+            },
+          });
+          const job = createJob("faceless", { trigger: `faceless-schedule:${fDueSlot}` });
+          runningJobId = job.id;
+          void executeFacelessAutopilotJob(job, { publish: true });
+        }
+      }
     } catch {
       /* ignore scheduler tick errors */
     }
@@ -501,7 +706,7 @@ function streamFile(res, filePath, contentType = "video/mp4") {
   res.setHeader("Content-Type", contentType);
   res.setHeader("Content-Length", String(size));
   res.setHeader("Cache-Control", "no-store");
-  res.setHeader("Cross-Origin-Resource-Policy", "same-origin");
+  res.setHeader("Cross-Origin-Resource-Policy", "cross-origin");
   createReadStream(filePath).pipe(res);
 }
 
@@ -704,6 +909,118 @@ function attachMiddleware(middlewares) {
       const job = createJob("brand");
       runningJobId = job.id;
       void executeBrandApplyJob(job, body);
+      return sendJson(res, 202, { jobId: job.id, job: publicJob(job) });
+    } catch (err) {
+      return sendJson(res, 400, { error: err instanceof Error ? err.message : "Bad request" });
+    }
+  });
+
+  // ==================== FacelessStudio TTS, Custom Voice & Autopilot APIs ====================
+
+  middlewares.use("/api/faceless/tts", async (req, res) => {
+    if (req.method !== "POST") return sendJson(res, 405, { error: "Method not allowed" });
+    try {
+      const body = await readJsonBody(req);
+      const text = String(body.text || "").trim();
+      const persona = String(body.voicePersona || "deep-cinematic");
+      if (!text) return sendJson(res, 400, { error: "Text is required for TTS." });
+      const { filePath, engine, voiceLabel } = await synthesizeNeuralVoice(text, persona);
+      res.setHeader("X-TTS-Engine", engine);
+      res.setHeader("X-TTS-Voice", voiceLabel);
+      res.setHeader("Access-Control-Expose-Headers", "X-TTS-Engine, X-TTS-Voice");
+      return streamFile(res, filePath, "audio/mpeg");
+    } catch (err) {
+      return sendJson(res, 500, { error: err instanceof Error ? err.message : "TTS failed" });
+    }
+  });
+
+  middlewares.use("/api/faceless/voice-upload", (req, res) => {
+    if (req.method !== "POST") return sendJson(res, 405, { error: "Method not allowed" });
+    ensureFacelessDirs();
+    const rawName = String(req.headers["x-voice-filename"] || "my-voice.webm");
+    const ext = rawName.match(/\.(webm|wav|mp3|m4a|ogg)$/i)?.[0] || ".webm";
+    const fileName = `my-voice-${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 5)}${ext}`;
+    const targetPath = join(FACELESS_VOICES_DIR, fileName);
+    const out = createWriteStream(targetPath);
+    let size = 0;
+    req.on("data", (chunk) => (size += chunk.length));
+    req.pipe(out);
+    out.on("finish", () => {
+      sendJson(res, 200, {
+        fileName,
+        size,
+        url: `/api/faceless/voice/${encodeURIComponent(fileName)}`,
+      });
+    });
+    out.on("error", (err) => sendJson(res, 500, { error: err.message }));
+  });
+
+  middlewares.use("/api/faceless/voice/", (req, res) => {
+    if (req.method !== "GET") return sendJson(res, 405, { error: "Method not allowed" });
+    const safeName = basename(decodeURIComponent((req.url || "").split("?")[0].replace(/^\/+/, "")));
+    const targetPath = join(FACELESS_VOICES_DIR, safeName);
+    const contentType = safeName.endsWith(".mp3")
+      ? "audio/mpeg"
+      : safeName.endsWith(".wav")
+        ? "audio/wav"
+        : "audio/webm";
+    return streamFile(res, targetPath, contentType);
+  });
+
+  middlewares.use("/api/faceless/state", (req, res) => {
+    if (req.method !== "GET") return sendJson(res, 405, { error: "Method not allowed" });
+    let config = loadFacelessConfig();
+    if (config.schedule?.enabled) config = ensureTodayFacelessSlots(config);
+    const activeJob = runningJobId ? publicJob(jobs.get(runningJobId)) : null;
+    return sendJson(res, 200, {
+      config,
+      history: loadFacelessHistory(),
+      activeJob,
+      voices: NEURAL_VOICE_MAP,
+      scriptsCount: FACELESS_SCRIPT_BANK.length,
+    });
+  });
+
+  middlewares.use("/api/faceless/config", async (req, res) => {
+    if (req.method !== "POST") return sendJson(res, 405, { error: "Method not allowed" });
+    try {
+      const body = await readJsonBody(req);
+      let next = saveFacelessConfig(body);
+      if (body.regenerateSlots || (next.schedule.enabled && !next.schedule.todaySlots?.length)) {
+        const slots = generateDailySlots(
+          next.schedule.minPerDay,
+          next.schedule.maxPerDay,
+          next.schedule.windowStart,
+          next.schedule.windowEnd,
+        );
+        next = saveFacelessConfig({
+          schedule: {
+            ...next.schedule,
+            todayDate: todayKey(),
+            todaySlots: slots,
+            completedSlots: [],
+          },
+        });
+      }
+      return sendJson(res, 200, { config: next });
+    } catch (err) {
+      return sendJson(res, 400, { error: err instanceof Error ? err.message : "Invalid Faceless config" });
+    }
+  });
+
+  middlewares.use("/api/faceless/run", async (req, res) => {
+    if (req.method !== "POST") return sendJson(res, 405, { error: "Method not allowed" });
+    if (runningJobId) {
+      return sendJson(res, 409, {
+        error: "Another Autopilot or Publish job is currently running. Wait for it to finish first.",
+        jobId: runningJobId,
+      });
+    }
+    try {
+      const body = await readJsonBody(req);
+      const job = createJob("faceless", { trigger: body.publish ? "faceless-publish" : "faceless-preview" });
+      runningJobId = job.id;
+      void executeFacelessAutopilotJob(job, body);
       return sendJson(res, 202, { jobId: job.id, job: publicJob(job) });
     } catch (err) {
       return sendJson(res, 400, { error: err instanceof Error ? err.message : "Bad request" });

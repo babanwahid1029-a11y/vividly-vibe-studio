@@ -1,8 +1,9 @@
 import { useEffect, useState } from "react";
-import { Calendar, Clapperboard, Home, Menu, Plus, Sparkles, Wand2, X } from "lucide-react";
+import { Calendar, Clapperboard, Home, Menu, Plus, Sparkles, Wand2, X, Zap } from "lucide-react";
 import "./faceless.css";
 import ConnectAccountModal from "./ConnectAccountModal";
 import CreateWizardView from "./CreateWizardView";
+import FacelessAutopilotView from "./FacelessAutopilotView";
 import HomeView from "./HomeView";
 import ScheduleView from "./ScheduleView";
 import StudioView from "./StudioView";
@@ -221,6 +222,7 @@ export default function FacelessStudio({ onNotify }: Props) {
     { id: "home", label: "Home", icon: Home },
     { id: "create", label: "Create Series", icon: Wand2 },
     { id: "studio", label: "Studio & Videos", icon: Clapperboard },
+    { id: "autopilot", label: "Autopilot", icon: Zap },
     { id: "schedule", label: "Schedule & Channels", icon: Calendar },
   ];
 
@@ -368,6 +370,8 @@ export default function FacelessStudio({ onNotify }: Props) {
             onNotify={notify}
           />
         )}
+
+        {activeView === "autopilot" && <FacelessAutopilotView onNotify={notify} />}
 
         {activeView === "schedule" && (
           <ScheduleView

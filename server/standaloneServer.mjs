@@ -102,7 +102,8 @@ function setCorsHeaders(req, res) {
     res.setHeader("Access-Control-Allow-Origin", "*");
   }
   res.setHeader("Access-Control-Allow-Methods", "GET, POST, OPTIONS");
-  res.setHeader("Access-Control-Allow-Headers", "Content-Type, X-Video-Filename");
+  res.setHeader("Access-Control-Allow-Headers", "Content-Type, X-Video-Filename, X-Voice-Filename");
+  res.setHeader("Access-Control-Expose-Headers", "X-TTS-Engine, X-TTS-Voice");
   res.setHeader("Access-Control-Allow-Private-Network", "true");
   res.setHeader("Cross-Origin-Resource-Policy", "cross-origin");
 }

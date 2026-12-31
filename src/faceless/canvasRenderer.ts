@@ -385,8 +385,8 @@ function drawAnimatedCaptions(
   ctx.textAlign = "left";
 
   // Wrap into max 2 lines within safe margins
-  const maxW = w - 68;
-  const spaceW = ctx.measureText(" ").width * 1.1;
+  const maxW = w - 72;
+  const spaceW = Math.max(13, ctx.measureText(" ").width * 1.5);
   const lines: Array<Array<{ text: string; active: boolean; width: number }>> = [[]];
   let curW = 0;
 

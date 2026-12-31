@@ -15,6 +15,7 @@ import {
   Send,
   Sparkles,
   Square,
+  Upload,
   Volume2,
   VolumeX,
 } from "lucide-react";
@@ -26,7 +27,7 @@ import {
   VOICE_PERSONAS,
   buildSrtFromEpisode,
 } from "./data";
-import { musicEngine, voiceEngine } from "./audioEngine";
+import { musicEngine, uploadCustomVoiceClip, voiceEngine } from "./audioEngine";
 import { FACELESS_H, FACELESS_W, SCENE_DURATION, TOTAL_DURATION, renderEpisodeFrame } from "./canvasRenderer";
 import type { Episode, Series } from "./types";
 
@@ -81,6 +82,9 @@ export default function StudioView({
   const [exportPct, setExportPct] = useState(0);
   const [copiedCaption, setCopiedCaption] = useState(false);
   const [testingTrack, setTestingTrack] = useState(false);
+  const [recordingSceneIdx, setRecordingSceneIdx] = useState<number | null>(null);
+  const micRecorderRef = useRef<MediaRecorder | null>(null);
+  const micChunksRef = useRef<BlobPart[]>([]);
 
   const episodeRef = useRef(episode);
   episodeRef.current = episode;
@@ -155,7 +159,12 @@ export default function StudioView({
       lastSpokenSceneRef.current = startScene;
       if (voiceEnabledRef.current && ep.scenes[startScene]) {
         voiceEngine.setMuted(false);
-        voiceEngine.speak(ep.scenes[startScene], ep.voicePersona);
+        voiceEngine.speak(
+          ep.scenes[startScene],
+          ep.voicePersona,
+          undefined,
+          ep.voicePersona === "my-voice" ? ep.customVoiceFiles?.[startScene] : undefined,
+        );
       }
 
       setIsPlaying(true);
@@ -203,13 +212,21 @@ export default function StudioView({
       setCurrentTime(nextT);
       drawAt(nextT);
 
-      // Speak each new 4-second beat synchronously on scene boundary
+      // Speak each new 4-second beat synchronously on scene boundary + play transition swoosh SFX!
       const sceneIdx = Math.min(3, Math.floor(nextT / SCENE_DURATION));
       const ep = episodeRef.current;
       if (sceneIdx !== lastSpokenSceneRef.current && ep) {
         lastSpokenSceneRef.current = sceneIdx;
+        if (sceneIdx > 0 && musicEnabledRef.current) {
+          musicEngine.playTransitionSfx();
+        }
         if (voiceEnabledRef.current && ep.scenes[sceneIdx]) {
-          voiceEngine.speak(ep.scenes[sceneIdx], ep.voicePersona);
+          voiceEngine.speak(
+            ep.scenes[sceneIdx],
+            ep.voicePersona,
+            undefined,
+            ep.voicePersona === "my-voice" ? ep.customVoiceFiles?.[sceneIdx] : undefined,
+          );
         }
       }
 
@@ -254,11 +271,64 @@ export default function StudioView({
     const sceneIdx = Math.min(3, Math.floor(val / SCENE_DURATION));
     lastSpokenSceneRef.current = sceneIdx;
     if (isPlaying && voiceEnabled && episode?.scenes[sceneIdx]) {
-      voiceEngine.speak(episode.scenes[sceneIdx], episode.voicePersona);
+      voiceEngine.speak(
+        episode.scenes[sceneIdx],
+        episode.voicePersona,
+        undefined,
+        episode.voicePersona === "my-voice" ? episode.customVoiceFiles?.[sceneIdx] : undefined,
+      );
     }
   };
 
-  // Real .webm export combining canvas.captureStream(30) + Web Audio MediaStreamAudioDestinationNode
+  const handleRecordSceneVoice = async (sceneIdx: number) => {
+    if (!episode) return;
+    if (recordingSceneIdx === sceneIdx && micRecorderRef.current) {
+      micRecorderRef.current.stop();
+      setRecordingSceneIdx(null);
+      return;
+    }
+    try {
+      const stream = await navigator.mediaDevices.getUserMedia({ audio: true });
+      const rec = new MediaRecorder(stream);
+      micChunksRef.current = [];
+      rec.ondataavailable = (ev) => {
+        if (ev.data && ev.data.size > 0) micChunksRef.current.push(ev.data);
+      };
+      rec.onstop = async () => {
+        stream.getTracks().forEach((t) => t.stop());
+        const blob = new Blob(micChunksRef.current, { type: rec.mimeType || "audio/webm" });
+        try {
+          const uploaded = await uploadCustomVoiceClip(blob, `scene-${sceneIdx + 1}.webm`);
+          const nextFiles = [...(episode.customVoiceFiles || ["", "", "", ""])] as [string, string, string, string];
+          nextFiles[sceneIdx] = uploaded.fileName;
+          onUpdateEpisode(episode.id, { voicePersona: "my-voice", customVoiceFiles: nextFiles });
+          onNotify(`Recorded your own voice for Scene ${sceneIdx + 1}!`);
+        } catch (err) {
+          onNotify(err instanceof Error ? err.message : "Could not save voice recording.");
+        }
+      };
+      micRecorderRef.current = rec;
+      rec.start();
+      setRecordingSceneIdx(sceneIdx);
+    } catch {
+      onNotify("Microphone permission denied — you can upload an MP3/WAV voice file instead.");
+    }
+  };
+
+  const handleUploadSceneVoice = async (sceneIdx: number, file: File | null) => {
+    if (!episode || !file) return;
+    try {
+      const uploaded = await uploadCustomVoiceClip(file, file.name);
+      const nextFiles = [...(episode.customVoiceFiles || ["", "", "", ""])] as [string, string, string, string];
+      nextFiles[sceneIdx] = uploaded.fileName;
+      onUpdateEpisode(episode.id, { voicePersona: "my-voice", customVoiceFiles: nextFiles });
+      onNotify(`Attached "${file.name}" to Scene ${sceneIdx + 1}!`);
+    } catch (err) {
+      onNotify(err instanceof Error ? err.message : "Could not upload voice clip.");
+    }
+  };
+
+  // Real .webm export combining canvas.captureStream(30) + Unified Web Audio Mixer (Neural Voice / My Own Voice + Ducked Music + Transition SFX!)
   const handleExportWebm = async () => {
     if (!canvasRef.current || !episode || exporting) return;
     if (typeof MediaRecorder === "undefined") {
@@ -273,9 +343,25 @@ export default function StudioView({
     try {
       const canvas = canvasRef.current;
       musicEngine.unlock();
-      musicEngine.setMuted(false);
-      musicEngine.setVolume(Math.max(0.35, musicVolume / 100));
-      musicEngine.start(episode.musicTrack);
+      musicEngine.setMuted(!musicEnabled);
+      musicEngine.setVolume(Math.max(0.25, musicVolume / 100));
+      voiceEngine.setMuted(!voiceEnabled);
+      voiceEngine.setVolume(voiceVolume / 100);
+
+      // Pre-load all 4 scenes' real Neural AI (or My Own Voice) audio buffers so recording has 100% locked voice + music!
+      const sceneBuffers: Array<AudioBuffer | null> = voiceEnabled
+        ? await Promise.all(
+            episode.scenes.map((line, i) =>
+              voiceEngine.loadAudioBuffer(
+                line,
+                episode.voicePersona,
+                episode.voicePersona === "my-voice" ? episode.customVoiceFiles?.[i] : undefined,
+              ),
+            ),
+          )
+        : [null, null, null, null];
+
+      if (musicEnabled) musicEngine.start(episode.musicTrack);
 
       const videoStream = canvas.captureStream(30);
       const audioStream = musicEngine.getRecordingStream();
@@ -296,6 +382,7 @@ export default function StudioView({
 
       recorder.start(200);
       const startMs = performance.now();
+      let triggeredScene = -1;
 
       await new Promise<void>((resolve) => {
         const stepExport = (now: number) => {
@@ -306,6 +393,13 @@ export default function StudioView({
             resolve();
             return;
           }
+          const sIdx = Math.min(3, Math.floor(elapsed / SCENE_DURATION));
+          if (sIdx !== triggeredScene) {
+            triggeredScene = sIdx;
+            if (sIdx > 0 && musicEnabled) musicEngine.playTransitionSfx();
+            const buf = sceneBuffers[sIdx];
+            if (buf && voiceEnabled) voiceEngine.playBuffer(buf);
+          }
           renderEpisodeFrame(canvas.getContext("2d")!, episode, elapsed);
           setCurrentTime(elapsed);
           setExportPct(Math.round((elapsed / TOTAL_DURATION) * 100));
@@ -315,6 +409,7 @@ export default function StudioView({
       });
 
       recorder.stop();
+      voiceEngine.stop();
       musicEngine.stop();
       const blob = await done;
       const url = URL.createObjectURL(blob);
@@ -326,8 +421,9 @@ export default function StudioView({
       a.click();
       a.remove();
       setTimeout(() => URL.revokeObjectURL(url), 4000);
-      onNotify(`Exported ${slug}.webm with royalty-free soundtrack!`);
+      onNotify(`Exported ${slug}.webm with narrator voice, ducked music & SFX!`);
     } catch (err) {
+      voiceEngine.stop();
       musicEngine.stop();
       onNotify(err instanceof Error ? err.message : "Failed to export .webm video.");
     } finally {
@@ -739,7 +835,12 @@ export default function StudioView({
                   type="button"
                   onClick={() => {
                     voiceEngine.setMuted(false);
-                    voiceEngine.speak(episode.scenes[activeSceneIdx] || episode.title, episode.voicePersona);
+                    voiceEngine.speak(
+                      episode.scenes[activeSceneIdx] || episode.title,
+                      episode.voicePersona,
+                      undefined,
+                      episode.voicePersona === "my-voice" ? episode.customVoiceFiles?.[activeSceneIdx] : undefined,
+                    );
                   }}
                   className="inline-flex items-center gap-1.5 rounded-xl border border-violet-500/40 bg-violet-500/15 px-3 py-2 text-xs font-bold text-violet-200 transition hover:bg-violet-500/25"
                 >
@@ -820,17 +921,42 @@ export default function StudioView({
                       isActive ? "border-violet-500/60 bg-violet-500/10" : "border-white/5 bg-zinc-900/60"
                     }`}
                   >
-                    <div className="mb-1 flex items-center justify-between text-[10px] font-bold uppercase tracking-wider">
+                    <div className="mb-1 flex flex-wrap items-center justify-between gap-1 text-[10px] font-bold uppercase tracking-wider">
                       <span className={isActive ? "text-violet-300" : "text-zinc-500"}>
                         Scene {idx + 1} · {idx * 4}s–{(idx + 1) * 4}s
+                        {episode.customVoiceFiles?.[idx] ? " · My Voice ✓" : ""}
                       </span>
-                      <button
-                        type="button"
-                        onClick={() => handleScrub(idx * 4 + 0.1)}
-                        className="text-zinc-400 hover:text-white"
-                      >
-                        Jump
-                      </button>
+                      <div className="flex items-center gap-2">
+                        <button
+                          type="button"
+                          onClick={() => void handleRecordSceneVoice(idx)}
+                          className={`inline-flex items-center gap-1 rounded px-1.5 py-0.5 text-[10px] font-bold ${
+                            recordingSceneIdx === idx
+                              ? "animate-pulse bg-red-600 text-white"
+                              : "bg-white/10 text-fuchsia-200 hover:bg-fuchsia-500/30"
+                          }`}
+                        >
+                          <Mic className="h-2.5 w-2.5" />
+                          {recordingSceneIdx === idx ? "Stop" : "My Voice"}
+                        </button>
+                        <label className="inline-flex cursor-pointer items-center gap-1 rounded bg-white/10 px-1.5 py-0.5 text-[10px] font-bold text-zinc-200 hover:bg-violet-500/30">
+                          <Upload className="h-2.5 w-2.5" />
+                          Audio
+                          <input
+                            type="file"
+                            accept="audio/*"
+                            className="hidden"
+                            onChange={(e) => void handleUploadSceneVoice(idx, e.target.files?.[0] || null)}
+                          />
+                        </label>
+                        <button
+                          type="button"
+                          onClick={() => handleScrub(idx * 4 + 0.1)}
+                          className="text-zinc-400 hover:text-white"
+                        >
+                          Jump
+                        </button>
+                      </div>
                     </div>
                     <textarea
                       rows={2}
