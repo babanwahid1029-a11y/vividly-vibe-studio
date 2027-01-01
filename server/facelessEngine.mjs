@@ -116,6 +116,35 @@ export const FACELESS_SCRIPT_BANK = [
       "In the final clash under Mount Etna, Zeus buried the monster whose fire still erupts today.",
     ],
     sceneVisuals: ["local:myth-1.jpg", "local:myth-2.jpg", "local:myth-3.jpg", "query:volcano lava eruption night"],
+    partScripts: {
+      1: {
+        scenes: [
+          "Even Zeus, king of Olympus, gripped his golden thunderbolt on the mountain peak as black lightning tore the sky above his marble temple.",
+          "Deep beneath the cracked earth, a monstrous titan made of roaring magma and storm clouds named Typhon had just awakened.",
+          "Taller than Mount Olympus itself, Typhon's burning roar shook the heavens and sent even the immortal gods retreating in terror.",
+          "Zeus knew one mistake meant the fall of Olympus — follow right now for Part 2 to see who dared stand against him.",
+        ],
+        visuals: ["local:myth-1.jpg", "local:myth-2.jpg", "local:myth-2.jpg", "local:myth-1.jpg"],
+      },
+      2: {
+        scenes: [
+          "Part two — as the fire giant Typhon stormed across the heavens, every Olympian fled in terror except one fearless warrior.",
+          "Standing alone on the crashing sea cliffs in gleaming bronze armor, Athena gripped her spear and Gorgon shield without flinching.",
+          "She called out to Zeus above the roaring ocean waves, reminding him that Olympus would fall forever if its king did not fight back.",
+          "Her challenge ignited Zeus's fury — tap follow for the Part 3 Finale to witness the final clash that still erupts today.",
+        ],
+        visuals: ["local:myth-2.jpg", "local:myth-3.jpg", "local:myth-3.jpg", "local:myth-1.jpg"],
+      },
+      3: {
+        scenes: [
+          "Part three finale — Zeus returned through the storm clouds and hurled a hundred blinding golden thunderbolts straight down at Typhon.",
+          "The lava titan roared back with hurricanes of fire, turning the entire mountain horizon into molten ash and thunder.",
+          "With one final shattering strike, Zeus hurled Mount Etna right on top of Typhon, trapping the monster beneath a roaring volcano forever.",
+          "Even today, legend says Mount Etna's glowing eruptions are Typhon still fighting below — follow for tomorrow's next three-part myth.",
+        ],
+        visuals: ["local:myth-1.jpg", "local:myth-2.jpg", "query:volcano lava eruption night", "local:myth-3.jpg"],
+      },
+    },
     tags: ["#mythology", "#greekmythology", "#ancientgods", "#storytime"],
   },
   {
@@ -190,6 +219,35 @@ export const FACELESS_SCRIPT_BANK = [
       "There was not a single mark outside, only wet boot prints leading down my basement stairs.",
     ],
     sceneVisuals: ["local:scary-1.jpg", "local:scary-2.jpg", "local:scary-3.jpg", "local:scary-4.jpg"],
+    partScripts: {
+      1: {
+        scenes: [
+          "At three twelve AM, my phone buzzed with a motion alert from our isolated log cabin buried deep inside a freezing Maine forest.",
+          "I opened the porch security camera and froze — a tall dark silhouette was standing motionless in the snow right below our wooden steps.",
+          "It never knocked, never moved an inch, and never turned away — it just stood staring dead center into the porch camera lens.",
+          "I locked every bolt inside the cabin — follow right now for Part 2 because what I saw at sunrise still gives me chills.",
+        ],
+        visuals: ["local:scary-1.jpg", "local:scary-2.jpg", "local:scary-4.jpg", "local:scary-1.jpg"],
+      },
+      2: {
+        scenes: [
+          "Part two — for forty terrifying minutes I watched that dark figure outside my snowy cabin porch until the security feed cut to black.",
+          "When pale blue sunrise finally broke over the frozen pine trees, I slowly unlocked the door expecting deep boot tracks across the yard.",
+          "My stomach dropped instantly — the entire field of fresh snow from our wooden porch to the dark trees was completely smooth and untouched.",
+          "Nothing had walked away into the forest — tap follow for the Part 3 Finale to hear where the footprints actually led.",
+        ],
+        visuals: ["local:scary-2.jpg", "local:scary-3.jpg", "local:scary-3.jpg", "local:scary-4.jpg"],
+      },
+      3: {
+        scenes: [
+          "Part three finale — staring across the spotless snow outside our cabin porch, I tried to convince myself the security camera had glitched.",
+          "Then I stepped back inside the quiet cabin and noticed a glistening trail of melted snow water across the wooden hallway floor.",
+          "The wet boot prints did not start at the front door — they started inside the coat closet and led straight down my open basement stairs.",
+          "I grabbed my keys, sprinted to my truck, and never went back inside — follow now for tonight's next terrifying three-part story.",
+        ],
+        visuals: ["local:scary-3.jpg", "local:scary-1.jpg", "local:scary-4.jpg", "local:scary-2.jpg"],
+      },
+    },
     tags: ["#scarystories", "#horrortok", "#creepy", "#truescary"],
   },
   {
@@ -469,6 +527,64 @@ export const FACELESS_SCRIPT_BANK = [
     ],
     sceneVisuals: ["query:message bottle beach", "query:old glass bottle vintage paper", "query:tall sailing ship ocean", "query:sunrise ocean waves beach"],
     tags: ["#viralstory", "#ocean", "#history", "#amazing"],
+  },
+
+  // === ACTS OF KINDNESS (Cinematic 4K · Brian Warm Storyteller · Tokyo 2AM) ===
+  {
+    niche: "Acts of Kindness",
+    artStyle: "cinematic-4k",
+    captionStyle: "minimal-white",
+    colorGrade: "warm-gold",
+    voicePersona: "warm-storyteller",
+    musicTrack: "tokyo-2am",
+    title: "The Baker Who Kept the Lights On Every Winter Night",
+    hook: "One warm loaf of bread changed an entire neighborhood forever…",
+    scenes: [
+      "Every freezing winter night in a quiet town, an elderly baker left warm loaves outside his glowing shop window.",
+      "He never put up a camera or a sign, just a small wooden basket filled with fresh bread for anyone who needed it.",
+      "Ten years later, when a sudden fire damaged his tiny bakery, hundreds of neighbors arrived before sunrise to rebuild it.",
+      "The first brick was laid by a young chef who whispered that those winter loaves had saved his family as a child.",
+    ],
+    sceneVisuals: ["query:artisan bakery bread warm", "query:fresh baked bread wooden basket", "query:community hands helping work", "query:smiling chef kitchen bakery"],
+    tags: ["#actsofkindness", "#wholesome", "#heartwarming", "#storytime"],
+  },
+  {
+    niche: "Acts of Kindness",
+    artStyle: "cinematic-4k",
+    captionStyle: "minimal-white",
+    colorGrade: "warm-gold",
+    voicePersona: "warm-storyteller",
+    musicTrack: "lost-horizon",
+    title: "The Stranger Who Paid for a Boy's Violin Lessons",
+    hook: "A quiet melody on a rainy sidewalk changed two lives forever…",
+    scenes: [
+      "Outside a rainy subway entrance, a nine-year-old boy practiced scales on a cracked wooden violin with one missing string.",
+      "A retired orchestra violinist stopped under his umbrella, listened for ten full minutes, and gently tuned the worn instrument.",
+      "Every Saturday for the next six years, the elderly musician gave the boy free private lessons inside his sunlit living room.",
+      "Years later, on opening night at Carnegie Hall, the young soloist dedicated his standing ovation to the empty front-row seat.",
+    ],
+    sceneVisuals: ["query:violin wood instrument close", "query:rainy city street umbrella", "query:music sheet piano sunlit room", "query:concert hall orchestra stage"],
+    tags: ["#actsofkindness", "#inspiring", "#wholesome", "#faithinhumanity"],
+  },
+
+  // === BIBLICAL STORIES (Classical Oil Painting · Christopher Deep Cinematic · Lost Horizon) ===
+  {
+    niche: "Biblical Stories",
+    artStyle: "oil-painting",
+    captionStyle: "minimal-white",
+    colorGrade: "warm-gold",
+    voicePersona: "deep-cinematic",
+    musicTrack: "lost-horizon",
+    title: "The Shepherd Boy Who Faced a Nine-Foot Giant",
+    hook: "Five smooth stones and unshakable courage silenced an entire army…",
+    scenes: [
+      "Across the dusty Valley of Elah, an entire army froze for forty days before a towering bronze-armored champion.",
+      "Only a young shepherd refused to turn back, kneeling calmly beside a clear stream to pick five smooth river stones.",
+      "Stepping onto the battlefield with nothing but a leather sling, he met the giant's thunderous laughter in total silence.",
+      "With one swift spin and a single stone, the impossible victory echoed across three thousand years of human history.",
+    ],
+    sceneVisuals: ["query:desert valley mountains ancient", "query:smooth river stones water stream", "query:ancient bronze armor shield", "query:golden sunrise desert hills"],
+    tags: ["#biblicalstories", "#ancienthistory", "#faith", "#inspirational"],
   },
 ];
 

@@ -210,25 +210,47 @@ async function publishToYouTubeStudio(page, { videoPath, title, description, vis
   log("YouTube Shorts: uploading MP4…");
   await fileInput.uploadFile(videoPath);
 
+  await sleep(2500);
+  const limitMsg = await page
+    .evaluate(() => {
+      const txt = document.body?.innerText || "";
+      if (/daily upload limit reached|too many videos|upload limit/i.test(txt)) {
+        const line = txt.split(/\r?\n/).find((l) => /daily upload limit|upload limit|too many videos/i.test(l));
+        return (line || "YouTube daily upload limit reached (rolling 24h cap).").trim().slice(0, 180);
+      }
+      return null;
+    })
+    .catch(() => null);
+  if (limitMsg) {
+    return {
+      status: "rate_limited",
+      message: `${limitMsg} (TikTok still publishes normally; YouTube will resume automatically when your 24h rolling window opens.)`,
+    };
+  }
+
   const titleBox = await page
-    .waitForSelector('ytcp-social-suggestions-textbox#title-textarea #textbox, #title-textarea #textbox, #textbox', {
+    .waitForSelector('ytcp-social-suggestions-textbox#title-textarea #textbox, #title-textarea #textbox', {
       visible: true,
       timeout: 45_000,
     })
     .catch(() => null);
 
   if (!titleBox) {
-    return { status: "error", message: "YouTube Studio upload dialog did not open after selecting the file." };
+    const capCheck = await page
+      .evaluate(() => (/daily upload limit|upload limit|reached your daily/i.test(document.body?.innerText || "") ? "YouTube 24h daily upload limit reached — TikTok still posts normally; YouTube resumes automatically." : null))
+      .catch(() => null);
+    return { status: capCheck ? "rate_limited" : "error", message: capCheck || "YouTube Studio upload dialog did not open after selecting the file." };
   }
 
   await sleep(1500);
-  const cleanBaseTitle = String(title || "").replace(/(^|\s)#shorts\b/gi, "").replace(/\s+/g, " ").trim();
-  const shortTitle = `${cleanBaseTitle.slice(0, 92)} #Shorts`.trim();
+  const hasShorts = /(^|\s)#shorts\b/i.test(String(title || ""));
+  const shortTitle = hasShorts ? String(title).trim().slice(0, 100) : `${String(title || "").trim().slice(0, 92)} #Shorts`.trim();
   const shortDesc = /(^|\s)#shorts\b/i.test(description)
     ? description
     : `${description ? `${description}\n\n` : ""}#Shorts`;
 
   log("YouTube Shorts: filling title, #Shorts metadata & description…");
+  await titleBox.evaluate((el) => el.scrollIntoView({ block: "center" })).catch(() => {});
   await titleBox.click({ clickCount: 3 });
   await page.keyboard.down("Control");
   await page.keyboard.press("KeyA");
@@ -347,10 +369,18 @@ async function publishToYouTubeStudio(page, { videoPath, title, description, vis
  */
 async function publishToTikTokStudio(page, { videoPath, caption, visibility }, log) {
   log("TikTok Normal Video: opening tiktok.com/tiktokstudio/upload…");
-  await page.goto("https://www.tiktok.com/tiktokstudio/upload", {
-    waitUntil: "domcontentloaded",
-    timeout: 60_000,
-  });
+  try {
+    await page.goto("https://www.tiktok.com/tiktokstudio/upload", {
+      waitUntil: "domcontentloaded",
+      timeout: 75_000,
+    });
+  } catch {
+    log("TikTok Normal Video: retrying upload page navigation…");
+    await page.goto("https://www.tiktok.com/tiktokstudio/upload", {
+      waitUntil: "domcontentloaded",
+      timeout: 75_000,
+    });
+  }
   await sleep(3500);
 
   if (/\/login/i.test(page.url())) {
@@ -411,12 +441,12 @@ async function publishToTikTokStudio(page, { videoPath, caption, visibility }, l
   }
 
   await sleep(2000);
-  // Strip YouTube's #Shorts tag so TikTok receives a native normal video caption + hashtags.
+  // Strip YouTube's #Shorts tag so TikTok receives a native normal video caption + all custom & viral hashtags.
   const cleanTikTokCaption = String(caption || "")
     .replace(/\B#shorts?\b/gi, "")
     .replace(/\s+/g, " ")
     .trim()
-    .slice(0, 220);
+    .slice(0, 400);
 
   log("TikTok Normal Video: writing caption & hashtags…");
   await editor.click();
@@ -544,16 +574,14 @@ export async function publishToStudios({
       }
     }
   } finally {
-    const needsUser =
+    const needsLogin =
       results.youtube?.status === "needs_login" ||
-      results.tiktok?.status === "needs_login" ||
-      results.youtube?.status === "error" ||
-      results.tiktok?.status === "error";
-    if (!needsUser) {
-      await sleep(3500);
+      results.tiktok?.status === "needs_login";
+    if (!needsLogin) {
+      await sleep(3000);
       await browser.close().catch(() => {});
     } else {
-      log("Keeping the Studio Chrome window open so you can review or complete any prompt.");
+      log("Keeping the Studio Chrome window open so you can sign in.");
     }
   }
 
@@ -605,47 +633,75 @@ export async function applyChannelBranding({
               waitUntil: "domcontentloaded",
               timeout: 45_000,
             });
-            await sleep(3500);
+            await sleep(4000);
           } else {
             await clickByText(page, ["a", "tp-yt-paper-icon-item", "span"], ["^Customi[sz]ation$"]);
-            await sleep(3000);
+            await sleep(3500);
           }
 
-          // Upload Banner & Profile Picture via YouTube Studio file inputs
-          const fileInputs = await page.$$('input[type="file"]');
-          if (fileInputs.length >= 2 && existsSync(bannerPath)) {
-            log("YouTube Branding: uploading Vividly Vibe 2560×1440 banner…");
-            await fileInputs[0].uploadFile(bannerPath);
-            await sleep(2500);
+          // Helper to upload an image via YouTube Studio's banner/picture file chooser
+          const uploadYtImage = async (sectionLabel, filePath) => {
+            if (!existsSync(filePath)) return false;
+            const [fileChooser] = await Promise.all([
+              page.waitForFileChooser({ timeout: 12_000 }).catch(() => null),
+              page.evaluate((label) => {
+                const headings = Array.from(document.querySelectorAll("h3, h2, .section-title, .label, span, div"));
+                const anchor = headings.find((el) => new RegExp(`^\\s*${label}\\s*$`, "i").test((el.textContent || "").trim()));
+                const container = anchor?.closest("ytcp-channel-editing-image-section, .section, .image-section") || anchor?.parentElement?.parentElement;
+                if (!container) return false;
+                const btn = Array.from(container.querySelectorAll("ytcp-button, button")).find((b) =>
+                  /^(upload|change)$/i.test((b.innerText || b.textContent || "").trim()),
+                );
+                if (btn) {
+                  btn.click();
+                  return true;
+                }
+                return false;
+              }, sectionLabel),
+            ]);
+            if (!fileChooser) return false;
+            await fileChooser.accept([filePath]);
+            await sleep(2800);
             await clickByText(page, ["ytcp-button", "button"], ["^Done$"]);
-            await sleep(1800);
+            await sleep(2000);
+            return true;
+          };
 
-            log("YouTube Branding: uploading Vividly Vibe profile logo…");
-            const refreshedInputs = await page.$$('input[type="file"]');
-            const picInput = refreshedInputs[1] || refreshedInputs[0];
-            if (picInput) {
-              await picInput.uploadFile(logoPath);
-              await sleep(2500);
+          log("YouTube Branding: uploading Vividly Vibe 2560×1440 Banner image…");
+          const bannerOk = await uploadYtImage("Banner image", bannerPath);
+          log(bannerOk ? "YouTube Branding: Banner staged!" : "YouTube Branding: Banner button not matched, trying fallback…");
+
+          log("YouTube Branding: uploading Vividly Vibe Profile Picture…");
+          const picOk = await uploadYtImage("Picture", logoPath);
+          log(picOk ? "YouTube Branding: Profile Picture staged!" : "YouTube Branding: Picture button not matched, trying fallback…");
+
+          // Fallback to raw input[type="file"] if fileChooser wasn't triggered
+          if (!bannerOk || !picOk) {
+            const fileInputs = await page.$$('input[type="file"]');
+            if (!bannerOk && fileInputs[0] && existsSync(bannerPath)) {
+              await fileInputs[0].uploadFile(bannerPath);
+              await sleep(2800);
               await clickByText(page, ["ytcp-button", "button"], ["^Done$"]);
-              await sleep(1800);
+              await sleep(2000);
             }
-          } else if (fileInputs.length === 1) {
-            log("YouTube Branding: uploading Vividly Vibe logo…");
-            await fileInputs[0].uploadFile(logoPath);
-            await sleep(2500);
-            await clickByText(page, ["ytcp-button", "button"], ["^Done$"]);
-            await sleep(1800);
+            if (!picOk && (fileInputs[1] || fileInputs[0])) {
+              await (fileInputs[1] || fileInputs[0]).uploadFile(logoPath);
+              await sleep(2800);
+              await clickByText(page, ["ytcp-button", "button"], ["^Done$"]);
+              await sleep(2000);
+            }
           }
 
           log("YouTube Branding: clicking Publish…");
+          await sleep(1000);
           const pubClicked = await clickByText(page, ["ytcp-button#publish-button", "#publish-button", "button"], [
             "^Publish$",
           ]);
-          await sleep(3500);
+          await sleep(4500);
           results.youtube = {
             status: pubClicked ? "published" : "error",
             message: pubClicked
-              ? "Vividly Vibe logo & banner published on YouTube Studio!"
+              ? "Vividly Vibe logo & 2560×1440 banner published on YouTube Studio!"
               : "Uploaded assets — click Publish in the open YouTube Studio tab to confirm.",
           };
         }
@@ -657,8 +713,8 @@ export async function applyChannelBranding({
     // 2. TikTok Profile -> Edit profile -> Upload Avatar
     if (platforms.tiktok) {
       try {
-        log("TikTok Branding: opening TikTok profile…");
-        await page.goto("https://www.tiktok.com/profile", { waitUntil: "domcontentloaded", timeout: 60_000 });
+        log("TikTok Branding: opening TikTok Studio to locate your profile…");
+        await page.goto("https://www.tiktok.com/tiktokstudio", { waitUntil: "domcontentloaded", timeout: 60_000 });
         await sleep(3500);
 
         if (/\/login/i.test(page.url())) {
@@ -669,19 +725,37 @@ export async function applyChannelBranding({
           }
           if (/\/login/i.test(page.url())) {
             results.tiktok = { status: "needs_login", message: "Sign in to TikTok first." };
-          } else {
-            await page.goto("https://www.tiktok.com/profile", { waitUntil: "domcontentloaded", timeout: 45_000 });
-            await sleep(3000);
           }
         }
 
         if (!results.tiktok) {
-          log("TikTok Branding: opening Edit profile…");
-          await clickByText(page, ["button", "a", "div[role='button']"], ["Edit profile"]);
-          await sleep(2500);
+          // Discover user's @handle from TikTok Studio page or cookies/links
+          const profileHref = await page.evaluate(() => {
+            const links = Array.from(document.querySelectorAll('a[href*="/@"]'));
+            const match = links.find((a) => /tiktok\.com\/@[a-zA-Z0-9._-]+/i.test(a.href));
+            return match ? match.href : null;
+          });
+
+          const targetUrl = profileHref || "https://www.tiktok.com/profile";
+          log(`TikTok Branding: opening profile (${targetUrl})…`);
+          await page.goto(targetUrl, { waitUntil: "domcontentloaded", timeout: 60_000 });
+          await sleep(4500);
+
+          log("TikTok Branding: clicking Edit profile…");
+          const editBtn = await page
+            .waitForSelector('[data-e2e="edit-profile-entrance"], button[aria-label*="Edit profile" i]', {
+              timeout: 20_000,
+            })
+            .catch(() => null);
+          if (editBtn) {
+            await editBtn.click();
+          } else {
+            await clickByText(page, ["button", "a", "div[role='button']"], ["Edit profile"]);
+          }
+          await sleep(3000);
 
           const avatarInput = await page
-            .waitForSelector('input[type="file"][accept*="image"], input[type="file"]', { timeout: 15_000 })
+            .waitForSelector('input[type="file"][accept*="image"], input[type="file"]', { timeout: 20_000 })
             .catch(() => null);
 
           if (!avatarInput) {
@@ -690,13 +764,13 @@ export async function applyChannelBranding({
               message: "Opened TikTok Profile — click Edit Profile and select public/brand/vividly-vibe-logo.png.",
             };
           } else {
-            log("TikTok Branding: uploading Vividly Vibe logo…");
+            log("TikTok Branding: uploading Vividly Vibe 1024×1024 profile photo…");
             await avatarInput.uploadFile(logoPath);
-            await sleep(2500);
+            await sleep(3500);
             await clickByText(page, ["button"], ["^Apply$", "^Confirm$"]);
-            await sleep(1500);
+            await sleep(2500);
             const saved = await clickByText(page, ["button"], ["^Save$"]);
-            await sleep(3000);
+            await sleep(4000);
             results.tiktok = {
               status: saved ? "published" : "error",
               message: saved

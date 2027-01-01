@@ -113,11 +113,11 @@ export const DEFAULT_CONFIG = {
   autoPublishAfterRender: true,
   schedule: {
     enabled: true,
-    minPerDay: 3,
-    maxPerDay: 6,
-    // 16:00-02:30 local (UTC+3) hits UK evening + US & Canada lunch/afternoon/prime evening!
-    windowStart: "16:00",
-    windowEnd: "02:30",
+    minPerDay: 6,
+    maxPerDay: 10,
+    // 08:30-02:00 local (UTC+3) hits UK/EU + US & Canada morning through prime evening!
+    windowStart: "08:30",
+    windowEnd: "02:00",
     todayDate: null,
     todaySlots: [],
     completedSlots: [],
@@ -164,8 +164,8 @@ export function saveConfig(partial) {
     platforms: { ...current.platforms, ...(partial.platforms || {}) },
     schedule: { ...current.schedule, ...(partial.schedule || {}) },
   };
-  next.schedule.minPerDay = Math.max(1, Math.min(6, Number(next.schedule.minPerDay) || 3));
-  next.schedule.maxPerDay = Math.max(next.schedule.minPerDay, Math.min(8, Number(next.schedule.maxPerDay) || 6));
+  next.schedule.minPerDay = Math.max(1, Math.min(16, Number(next.schedule.minPerDay) || 6));
+  next.schedule.maxPerDay = Math.max(next.schedule.minPerDay, Math.min(16, Number(next.schedule.maxPerDay) || 10));
   writeFileSync(CONFIG_PATH, JSON.stringify(next, null, 2), "utf8");
   return next;
 }

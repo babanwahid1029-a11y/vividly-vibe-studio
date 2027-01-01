@@ -251,11 +251,16 @@ export default function AutopilotPanel({ onNotify }: Props) {
                     });
                   }}
                 >
-                  <option value="3-6">3 to 6 videos / day (Auto)</option>
+                  <option value="6-10">6 to 10 videos / day (High Growth)</option>
+                  <option value="8-12">8 to 12 videos / day (Ultra Scale)</option>
+                  <option value="10-14">10 to 14 videos / day (Max)</option>
+                  <option value="3-6">3 to 6 videos / day (Standard)</option>
                   <option value="3-3">3 videos / day</option>
                   <option value="4-4">4 videos / day</option>
                   <option value="5-5">5 videos / day</option>
                   <option value="6-6">6 videos / day</option>
+                  <option value="8-8">8 videos / day</option>
+                  <option value="10-10">10 videos / day</option>
                 </select>
               </label>
 
@@ -272,6 +277,7 @@ export default function AutopilotPanel({ onNotify }: Props) {
                     });
                   }}
                 >
+                  <option value="08:30-02:00">08:30 – 02:00 (Full Global Prime)</option>
                   <option value="16:00-02:30">16:00 – 02:30 (USA / UK / Canada Prime)</option>
                   <option value="09:00-22:30">09:00 – 22:30 (Local Daytime)</option>
                   <option value="08:00-23:00">08:00 – 23:00 (All Day)</option>

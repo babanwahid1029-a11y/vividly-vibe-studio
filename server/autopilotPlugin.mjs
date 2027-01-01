@@ -126,21 +126,21 @@ function formatMinutes(total) {
 }
 
 /**
- * Builds 3 to 6 evenly spaced daily publish slots.
- * Supports overnight windows (e.g. 16:00 -> 02:30 local UTC+3 = USA, UK & Canada prime time!).
+ * Builds evenly spaced daily publish slots (supports 1 to 16 videos/day).
+ * Supports overnight windows (e.g. 09:00 -> 02:30 local UTC+3 = USA, UK & Canada prime time!).
  */
-function generateDailySlots(minPerDay, maxPerDay, windowStart = "14:00", windowEnd = "02:30") {
-  const lo = Math.max(1, Math.min(10, Number(minPerDay) || 6));
-  const hi = Math.max(lo, Math.min(10, Number(maxPerDay) || 10));
+function generateDailySlots(minPerDay, maxPerDay, windowStart = "09:00", windowEnd = "02:30") {
+  const lo = Math.max(1, Math.min(16, Number(minPerDay) || 6));
+  const hi = Math.max(lo, Math.min(16, Number(maxPerDay) || 10));
   const count = lo + Math.floor(Math.random() * (hi - lo + 1));
-  const startMin = parseMinutes(windowStart, 16 * 60);
+  const startMin = parseMinutes(windowStart, 9 * 60);
   let endMin = parseMinutes(windowEnd, 2 * 60 + 30);
   if (endMin <= startMin) endMin += 1440; // overnight window wrapping past midnight
   const span = Math.max(120, endMin - startMin);
   const slots = [];
   for (let i = 0; i < count; i++) {
     const base = count === 1 ? startMin + span / 2 : startMin + (span * i) / (count - 1);
-    const jitter = count > 1 ? Math.floor((Math.random() - 0.5) * 20) : 0;
+    const jitter = count > 1 ? Math.floor((Math.random() - 0.5) * 14) : 0;
     slots.push(formatMinutes(base + jitter));
   }
   return Array.from(new Set(slots));
@@ -487,8 +487,11 @@ async function executeFacelessAutopilotJob(job, payload = {}) {
   const totalParts = useMultiPart ? Math.max(2, Math.min(3, Number(payload.partsPerStory ?? cfg.partsPerStory) || 3)) : 1;
 
   let picked = null;
-  let partNumber = 1;
-  if (useMultiPart && !payload.title && !payload.niche && hist.activeArc && hist.activeArc.nextPart <= hist.activeArc.totalParts) {
+  let partNumber = Number(payload.partNumber || 1);
+  if (payload.storyTitle) {
+    picked = FACELESS_SCRIPT_BANK.find((s) => s.title.toLowerCase() === String(payload.storyTitle).toLowerCase()) || null;
+  }
+  if (!picked && useMultiPart && !payload.title && !payload.niche && hist.activeArc && hist.activeArc.nextPart <= hist.activeArc.totalParts) {
     picked = FACELESS_SCRIPT_BANK.find((s) => s.title === hist.activeArc.baseTitle) || null;
     if (picked) {
       partNumber = hist.activeArc.nextPart;
@@ -518,6 +521,9 @@ async function executeFacelessAutopilotJob(job, payload = {}) {
   if (Array.isArray(payload.scenes) && payload.scenes.length) {
     scenes = payload.scenes;
     sceneVisuals = Array.isArray(payload.sceneVisuals) ? payload.sceneVisuals : bankVisuals;
+  } else if (useMultiPart && picked.partScripts?.[partNumber]) {
+    scenes = picked.partScripts[partNumber].scenes;
+    sceneVisuals = picked.partScripts[partNumber].visuals || bankVisuals;
   } else if (!useMultiPart) {
     scenes = picked.scenes;
     sceneVisuals = bankVisuals;

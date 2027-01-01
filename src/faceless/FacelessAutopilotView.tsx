@@ -598,13 +598,22 @@ export default function FacelessAutopilotView({ onNotify }: Props) {
 
             <div className="grid grid-cols-1 gap-3 sm:grid-cols-3">
               <label className="block">
-                <span className="mb-1 block text-[11px] font-semibold uppercase tracking-wider text-zinc-400">Videos / Day (6–10 Max)</span>
+                <span className="mb-1 block text-[11px] font-semibold uppercase tracking-wider text-zinc-400">Videos / Day (6–16 Max)</span>
                 <select
-                  value={config.schedule.minPerDay === 6 && config.schedule.maxPerDay === 10 ? "6-10" : String(config.schedule.maxPerDay)}
+                  value={
+                    config.schedule.minPerDay === 6 && config.schedule.maxPerDay === 10
+                      ? "6-10"
+                      : config.schedule.minPerDay === 8 && config.schedule.maxPerDay === 12
+                        ? "8-12"
+                        : config.schedule.minPerDay === 10 && config.schedule.maxPerDay === 14
+                          ? "10-14"
+                          : String(config.schedule.maxPerDay)
+                  }
                   onChange={(e) => {
-                    if (e.target.value === "6-10") {
+                    if (e.target.value.includes("-")) {
+                      const [lo, hi] = e.target.value.split("-").map(Number);
                       void updateConfig({
-                        schedule: { ...config.schedule, minPerDay: 6, maxPerDay: 10 },
+                        schedule: { ...config.schedule, minPerDay: lo, maxPerDay: hi },
                         regenerateSlots: true,
                       });
                     } else {
@@ -617,8 +626,10 @@ export default function FacelessAutopilotView({ onNotify }: Props) {
                   }}
                   className="w-full rounded-xl border border-white/10 bg-zinc-900 px-3 py-2 text-xs text-white outline-none"
                 >
-                  <option value="6-10">6–10 videos / day (Auto-Pilot Max)</option>
-                  {[1, 2, 3, 4, 5, 6, 7, 8, 9, 10].map((n) => (
+                  <option value="8-12">8–12 videos / day (High Growth)</option>
+                  <option value="6-10">6–10 videos / day (Auto-Pilot)</option>
+                  <option value="10-14">10–14 videos / day (Ultra Scale)</option>
+                  {[1, 2, 3, 4, 5, 6, 8, 10, 12, 14, 16].map((n) => (
                     <option key={n} value={String(n)}>
                       {n} episode{n > 1 ? "s" : ""} / day
                     </option>
