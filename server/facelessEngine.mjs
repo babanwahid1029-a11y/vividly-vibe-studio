@@ -1070,7 +1070,11 @@ async function resolveSceneVisualDataUri(visualSpec, artStyle, sceneIdx) {
   if (visualSpec.startsWith("local:")) {
     const rel = visualSpec.slice(6).replace(/[^a-zA-Z0-9._-]/g, "");
     const f = join(root, "public", "faceless-art", rel);
-    if (existsSync(f)) return `data:image/jpeg;base64,${readFileSync(f).toString("base64")}`;
+    if (existsSync(f)) {
+      const buf = readFileSync(f);
+      const isPng = buf[0] === 0x89 && buf[1] === 0x50;
+      return `data:${isPng ? "image/png" : "image/jpeg"};base64,${buf.toString("base64")}`;
+    }
     return fallbackLocal();
   }
 
