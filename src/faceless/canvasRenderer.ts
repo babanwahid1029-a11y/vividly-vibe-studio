@@ -156,13 +156,33 @@ function drawAnimatedCaptions(
   localT: number,
   style: CaptionStyleId,
 ) {
-  const words = scriptLine.trim().split(/\s+/).filter(Boolean);
+  const words = scriptLine
+    .replace(/[—–]/g, " ")
+    .trim()
+    .split(/\s+/)
+    .filter((wd) => wd && !/^[-—–•|]+$/.test(wd));
   if (!words.length) return;
 
-  const progress = Math.min(0.999, Math.max(0, localT / SCENE_DURATION));
-  const activeWordIdx = Math.min(words.length - 1, Math.floor(progress * words.length));
+  // Punctuation- and syllable-weighted word progression so browser preview captions stay tightly locked to spoken rhythm
+  const weights = words.map((wd) => {
+    const core = wd.replace(/[^a-zA-Z0-9]/g, "");
+    const digits = (core.match(/\d/g) || []).length;
+    const pause = /[.!?]["'”’]?$/.test(wd) ? 4.5 : /[,;:]["'”’]?$/.test(wd) ? 2.2 : 0;
+    return Math.max(2.5, core.length + digits * 2.0 + 1.4) + pause;
+  });
+  const totalW = weights.reduce((a, b) => a + b, 0) || 1;
+  const target = Math.min(0.999, Math.max(0, localT / (SCENE_DURATION * 0.94))) * totalW;
+  let acc = 0;
+  let activeWordIdx = words.length - 1;
+  for (let i = 0; i < words.length; i++) {
+    acc += weights[i];
+    if (target < acc) {
+      activeWordIdx = i;
+      break;
+    }
+  }
 
-  const chunkSize = 4;
+  const chunkSize = 3;
   const chunkIdx = Math.floor(activeWordIdx / chunkSize);
   const start = chunkIdx * chunkSize;
   const visible = words.slice(start, start + chunkSize);
@@ -173,7 +193,7 @@ function drawAnimatedCaptions(
   const displayWords = visible.map((wd) => (uppercase ? wd.toUpperCase() : wd));
 
   ctx.save();
-  const baseSize = style === "minimal-white" ? 30 : 34;
+  const baseSize = style === "minimal-white" ? 29 : 33;
   ctx.font = `${style === "minimal-white" ? 700 : 900} ${baseSize}px ${fontFamily}`;
   ctx.textBaseline = "middle";
   ctx.textAlign = "left";
