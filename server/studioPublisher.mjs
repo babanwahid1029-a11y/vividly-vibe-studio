@@ -260,7 +260,8 @@ async function publishToYouTubeStudio(page, { videoPath, title, description, vis
 
   const descBox = await page.$('ytcp-social-suggestions-textbox#description-textarea #textbox, #description-textarea #textbox');
   if (descBox && shortDesc) {
-    await descBox.click();
+    await descBox.evaluate((el) => el.scrollIntoView({ block: "center" })).catch(() => {});
+    await descBox.click().catch(() => descBox.evaluate((el) => el.focus()));
     await page.keyboard.down("Control");
     await page.keyboard.press("KeyA");
     await page.keyboard.up("Control");
@@ -273,7 +274,8 @@ async function publishToYouTubeStudio(page, { videoPath, title, description, vis
     : 'tp-yt-paper-radio-button[name="VIDEO_MADE_FOR_KIDS_NOT_MFK"]';
   const audienceBtn = await page.$(audienceSelector);
   if (audienceBtn) {
-    await audienceBtn.click();
+    await audienceBtn.evaluate((el) => el.scrollIntoView({ block: "center" })).catch(() => {});
+    await audienceBtn.click().catch(() => audienceBtn.evaluate((el) => el.click()));
     await sleep(500);
   }
 
@@ -300,10 +302,31 @@ async function publishToYouTubeStudio(page, { videoPath, title, description, vis
     /* non-blocking metadata enhancement */
   }
 
+  // Check if YouTube displayed a daily upload cap banner after upload started
+  const midCapMsg = await page
+    .evaluate(() => {
+      const txt = document.body?.innerText || "";
+      if (/daily upload limit reached|too many videos|reached your daily/i.test(txt)) {
+        const line = txt.split(/\r?\n/).find((l) => /daily upload limit|reached your daily|too many videos/i.test(l));
+        return (line || "YouTube daily upload limit reached.").trim().slice(0, 180);
+      }
+      return null;
+    })
+    .catch(() => null);
+  if (midCapMsg) {
+    return { status: "rate_limited", message: `${midCapMsg} (TikTok still published cleanly; YouTube resumes automatically when 24h cap resets.)` };
+  }
+
   for (let step = 0; step < 3; step++) {
     const nextBtn = await page.$("#next-button");
     if (!nextBtn) break;
-    await nextBtn.click();
+    await nextBtn.evaluate((el) => el.scrollIntoView({ block: "center" })).catch(() => {});
+    const isVisible = await nextBtn.evaluate((el) => {
+      const r = el.getBoundingClientRect();
+      return r.width > 0 && r.height > 0 && !el.hasAttribute("disabled");
+    }).catch(() => false);
+    if (!isVisible) break;
+    await nextBtn.click().catch(() => nextBtn.evaluate((el) => el.click()));
     await sleep(1400);
   }
 
@@ -313,7 +336,8 @@ async function publishToYouTubeStudio(page, { videoPath, title, description, vis
     .waitForSelector(`tp-yt-paper-radio-button[name="${visName}"]`, { visible: true, timeout: 15_000 })
     .catch(() => null);
   if (visRadio) {
-    await visRadio.click();
+    await visRadio.evaluate((el) => el.scrollIntoView({ block: "center" })).catch(() => {});
+    await visRadio.click().catch(() => visRadio.evaluate((el) => el.click()));
     await sleep(800);
   }
 
