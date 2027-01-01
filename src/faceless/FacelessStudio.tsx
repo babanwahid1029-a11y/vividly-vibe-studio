@@ -1,5 +1,5 @@
 import { useEffect, useState } from "react";
-import { Calendar, Clapperboard, Home, Menu, Mic, Plus, Sparkles, Wand2, X, Zap } from "lucide-react";
+import { BookOpen, Calendar, Clapperboard, Home, Menu, Mic, Plus, Sparkles, Wand2, X, Zap } from "lucide-react";
 import "./faceless.css";
 import { apiJson } from "../lib/autopilot";
 import ConnectAccountModal from "./ConnectAccountModal";
@@ -7,8 +7,10 @@ import CreateWizardView from "./CreateWizardView";
 import FacelessAutopilotView from "./FacelessAutopilotView";
 import HomeView from "./HomeView";
 import ScheduleView from "./ScheduleView";
+import StoryImportView from "./StoryImportView";
 import StudioView from "./StudioView";
 import VoiceLabView from "./VoiceLabView";
+import type { SplitStoryPart } from "./storySplitter";
 import { generateMultiPartScripts, generateScriptForNiche, loadFacelessState, saveFacelessState } from "./data";
 import type { Episode, FacelessState, FacelessView, Series, SocialPlatformId, VoicePersonaId } from "./types";
 
@@ -250,8 +252,77 @@ export default function FacelessStudio({ onNotify }: Props) {
     notify("Series removed from automation.");
   };
 
+  const handleImportCustomPartsToStudio = (payload: {
+    seriesTitle: string;
+    niche: string;
+    artStyle: Series["artStyle"];
+    captionStyle: Series["captionStyle"];
+    colorGrade: Series["colorGrade"];
+    voicePersona: Series["voicePersona"];
+    musicTrack: Series["musicTrack"];
+    hashtags: string;
+    parts: SplitStoryPart[];
+  }) => {
+    const now = new Date().toISOString();
+    const seriesId = `ser-custom-${Date.now().toString(36)}`;
+    const newSeries: Series = {
+      id: seriesId,
+      title: payload.seriesTitle,
+      niche: payload.niche,
+      customTopic: payload.seriesTitle,
+      duration: payload.parts.length > 1 ? "Auto 3-Part Series (Part 1, 2, 3)" : "30–40s",
+      language: "English (US)",
+      cadence: "6–10 Daily",
+      artStyle: payload.artStyle,
+      captionStyle: payload.captionStyle,
+      colorGrade: payload.colorGrade,
+      voicePersona: payload.voicePersona,
+      musicTrack: payload.musicTrack,
+      tiktokSoundUrl: "",
+      platforms: ["tiktok", "youtube"],
+      publishTime: "18:00",
+      publishMode: "autopilot",
+      active: true,
+      createdAt: now,
+    };
+
+    const createdEpisodes: Episode[] = payload.parts.map((part, idx) => ({
+      id: `ep-custom-${Date.now().toString(36)}-p${part.partNumber}`,
+      seriesId,
+      number: idx + 1,
+      partNumber: part.partNumber,
+      totalParts: part.totalParts,
+      title: part.title,
+      hook: part.hook,
+      artStyle: payload.artStyle,
+      captionStyle: payload.captionStyle,
+      colorGrade: payload.colorGrade,
+      voicePersona: payload.voicePersona,
+      musicTrack: payload.musicTrack,
+      scenes: part.scenes,
+      postCaption: `${part.title} — ${part.partNumber < part.totalParts ? `Follow for Part ${part.partNumber + 1}!` : "Follow for our next story!"}`,
+      hashtags: payload.hashtags,
+      status: "Ready",
+      scheduledFor: `Part ${part.partNumber} of ${part.totalParts}`,
+      createdAt: now,
+      seed: Math.floor(Math.random() * 9000) + 100 + idx * 37,
+    }));
+
+    setState((prev) => ({
+      ...prev,
+      series: [newSeries, ...prev.series],
+      episodes: [...createdEpisodes, ...prev.episodes],
+      selectedSeriesId: seriesId,
+      selectedEpisodeId: createdEpisodes[0].id,
+    }));
+    setActiveView("studio");
+    setAutoPlaySignal((n) => n + 1);
+    notify(`Loaded all ${createdEpisodes.length} custom story parts into Studio & Videos!`);
+  };
+
   const navItems: Array<{ id: FacelessView; label: string; icon: typeof Home }> = [
     { id: "home", label: "Home", icon: Home },
+    { id: "story-import", label: "Paste Story", icon: BookOpen },
     { id: "create", label: "Create Series", icon: Wand2 },
     { id: "studio", label: "Studio & Videos", icon: Clapperboard },
     { id: "voices", label: "Voice Lab", icon: Mic },
@@ -382,6 +453,13 @@ export default function FacelessStudio({ onNotify }: Props) {
           />
         )}
 
+        {activeView === "story-import" && (
+          <StoryImportView
+            onImportPartsToStudio={handleImportCustomPartsToStudio}
+            onNotify={notify}
+          />
+        )}
+
         {activeView === "create" && (
           <CreateWizardView
             initialNiche={wizardSeed.niche}
@@ -389,6 +467,7 @@ export default function FacelessStudio({ onNotify }: Props) {
             accounts={state.accounts}
             onOpenConnectModal={(p) => setConnectModalPlatform(p)}
             onOpenVoiceLab={() => setActiveView("voices")}
+            onOpenStoryImport={() => setActiveView("story-import")}
             onLaunchSeries={handleLaunchSeries}
           />
         )}

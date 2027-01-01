@@ -88,13 +88,42 @@ export function loadFacelessHistory() {
       return {
         usedTitles: Array.isArray(parsed.usedTitles) ? parsed.usedTitles : [],
         activeArc: parsed.activeArc || null,
+        customQueue: Array.isArray(parsed.customQueue) ? parsed.customQueue : [],
         runs: Array.isArray(parsed.runs) ? parsed.runs : [],
       };
     }
   } catch {
     /* ignore */
   }
-  return { usedTitles: [], activeArc: null, runs: [] };
+  return { usedTitles: [], activeArc: null, customQueue: [], runs: [] };
+}
+
+export function enqueueFacelessCustomParts(parts = []) {
+  ensureFacelessDirs();
+  const cur = loadFacelessHistory();
+  const existing = Array.isArray(cur.customQueue) ? cur.customQueue : [];
+  cur.customQueue = [...existing, ...parts].slice(0, 60);
+  writeFileSync(FACELESS_HISTORY_PATH, JSON.stringify(cur, null, 2), "utf8");
+  return cur.customQueue;
+}
+
+export function shiftFacelessCustomPart() {
+  ensureFacelessDirs();
+  const cur = loadFacelessHistory();
+  const existing = Array.isArray(cur.customQueue) ? cur.customQueue : [];
+  if (!existing.length) return null;
+  const next = existing.shift();
+  cur.customQueue = existing;
+  writeFileSync(FACELESS_HISTORY_PATH, JSON.stringify(cur, null, 2), "utf8");
+  return next;
+}
+
+export function clearFacelessCustomQueue() {
+  ensureFacelessDirs();
+  const cur = loadFacelessHistory();
+  cur.customQueue = [];
+  writeFileSync(FACELESS_HISTORY_PATH, JSON.stringify(cur, null, 2), "utf8");
+  return cur.customQueue;
 }
 
 export function saveFacelessActiveArc(activeArc) {

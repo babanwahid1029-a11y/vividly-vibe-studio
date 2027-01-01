@@ -22,11 +22,14 @@ import {
 } from "./facelessEngine.mjs";
 import {
   FACELESS_VOICES_DIR,
+  clearFacelessCustomQueue,
+  enqueueFacelessCustomParts,
   ensureFacelessDirs,
   loadFacelessConfig,
   loadFacelessHistory,
   saveFacelessActiveArc,
   saveFacelessConfig,
+  shiftFacelessCustomPart,
   upsertFacelessRun,
 } from "./facelessStore.mjs";
 import { renderRankingVideoOnServer } from "./serverRenderer.mjs";
@@ -482,9 +485,11 @@ async function executeFacelessAutopilotJob(job, payload = {}) {
   };
   const shouldPublish = payload.publish ?? cfg.autoPublishAfterRender ?? false;
 
-  // Auto-split stories into sequential Part 1 -> Part 2 -> Part 3 (Finale) cliffhanger arcs!
+  // Auto-split stories into sequential Part 1 -> Part 2 -> ... -> Part N (Finale) cliffhanger arcs!
   const useMultiPart = payload.multiPartSeries ?? cfg.multiPartSeries ?? true;
-  const totalParts = useMultiPart ? Math.max(2, Math.min(3, Number(payload.partsPerStory ?? cfg.partsPerStory) || 3)) : 1;
+  const totalParts = useMultiPart
+    ? Math.max(2, Math.min(15, Number(payload.totalParts ?? payload.partsPerStory ?? cfg.partsPerStory) || 3))
+    : 1;
 
   let picked = null;
   let partNumber = Number(payload.partNumber || 1);
@@ -732,7 +737,7 @@ function startAutonomousScheduler() {
         }
       }
 
-      // 2. Check FacelessStudio Autopilot (only when explicitly enabled by user!)
+      // 2. Check FacelessStudio Autopilot (prioritizes user's pasted Custom Story Queue Part 1->2->3... first!)
       let fcfg = loadFacelessConfig();
       if (fcfg.schedule?.enabled) {
         fcfg = ensureTodayFacelessSlots(fcfg);
@@ -752,9 +757,12 @@ function startAutonomousScheduler() {
               completedSlots: Array.from(fCompleted),
             },
           });
-          const job = createJob("faceless", { trigger: `faceless-schedule:${fDueSlot}` });
+          const queuedCustom = shiftFacelessCustomPart();
+          const job = createJob("faceless", {
+            trigger: queuedCustom ? `custom-story-schedule:${fDueSlot}` : `faceless-schedule:${fDueSlot}`,
+          });
           runningJobId = job.id;
-          void executeFacelessAutopilotJob(job, { publish: true });
+          void executeFacelessAutopilotJob(job, queuedCustom ? { ...queuedCustom, publish: true } : { publish: true });
         }
       }
     } catch {
@@ -1117,6 +1125,103 @@ function attachMiddleware(middlewares) {
       return sendJson(res, 200, { config: next });
     } catch (err) {
       return sendJson(res, 400, { error: err instanceof Error ? err.message : "Invalid Faceless config" });
+    }
+  });
+
+  middlewares.use("/api/faceless/custom-queue/clear", (req, res) => {
+    if (req.method !== "POST") return sendJson(res, 405, { error: "Method not allowed" });
+    clearFacelessCustomQueue();
+    return sendJson(res, 200, { ok: true, queue: [] });
+  });
+
+  middlewares.use("/api/faceless/custom-queue", async (req, res) => {
+    if (req.method !== "POST") return sendJson(res, 405, { error: "Method not allowed" });
+    try {
+      const body = await readJsonBody(req, 1_500_000);
+      const rawParts = Array.isArray(body.parts) ? body.parts : [];
+      if (!rawParts.length) {
+        return sendJson(res, 400, { error: "Provide at least 1 story part." });
+      }
+      const mode = String(body.mode || "schedule"); // "schedule" | "publish_first" | "publish_all" | "preview_first"
+      const normalizedParts = rawParts.slice(0, 15).map((p, idx) => ({
+        title: String(p.title || `Custom Story (Part ${idx + 1})`).slice(0, 120),
+        niche: String(p.niche || body.niche || "Custom Story"),
+        partNumber: Number(p.partNumber || idx + 1),
+        totalParts: Number(p.totalParts || rawParts.length),
+        multiPartSeries: rawParts.length > 1,
+        partsPerStory: rawParts.length,
+        artStyle: p.artStyle || body.artStyle || "cinematic-4k",
+        captionStyle: p.captionStyle || body.captionStyle || "bold-yellow",
+        colorGrade: p.colorGrade || body.colorGrade || "cinematic",
+        voicePersona: p.voicePersona || body.voicePersona || "deep-cinematic",
+        musicTrack: p.musicTrack || body.musicTrack || "olympus-rise",
+        musicVolume: body.musicVolume ?? 0.28,
+        sfxEnabled: body.sfxEnabled ?? true,
+        customHashtags: body.customHashtags || undefined,
+        scenes: Array.isArray(p.scenes) ? p.scenes.map((s) => String(s || "").trim()).filter(Boolean) : [],
+        sceneVisuals: Array.isArray(p.sceneVisuals)
+          ? p.sceneVisuals.map((v) => String(v || "").trim())
+          : [],
+      }));
+
+      if (mode === "schedule") {
+        const queue = enqueueFacelessCustomParts(normalizedParts);
+        return sendJson(res, 200, { ok: true, mode, queuedCount: normalizedParts.length, totalQueue: queue.length, queue });
+      }
+
+      if (runningJobId) {
+        return sendJson(res, 409, {
+          error: "Another Autopilot or Publish job is currently running. Wait for it to finish, or choose 'Schedule All Parts'.",
+          jobId: runningJobId,
+        });
+      }
+
+      if (mode === "preview_first") {
+        const first = normalizedParts[0];
+        const job = createJob("faceless", { trigger: "custom-story-preview" });
+        runningJobId = job.id;
+        void executeFacelessAutopilotJob(job, { ...first, publish: false });
+        return sendJson(res, 202, { ok: true, mode, jobId: job.id, job: publicJob(job) });
+      }
+
+      if (mode === "publish_first") {
+        const [first, ...rest] = normalizedParts;
+        const queue = rest.length ? enqueueFacelessCustomParts(rest) : loadFacelessHistory().customQueue;
+        const job = createJob("faceless", { trigger: "custom-story-part-1" });
+        runningJobId = job.id;
+        void executeFacelessAutopilotJob(job, { ...first, publish: true });
+        return sendJson(res, 202, {
+          ok: true,
+          mode,
+          jobId: job.id,
+          job: publicJob(job),
+          queuedRemaining: rest.length,
+          totalQueue: queue.length,
+        });
+      }
+
+      // mode === "publish_all": sequentially render & publish all parts back-to-back on the local server
+      const first = normalizedParts[0];
+      const firstJob = createJob("faceless", { trigger: `custom-story-batch:1/${normalizedParts.length}` });
+      runningJobId = firstJob.id;
+      void (async () => {
+        await executeFacelessAutopilotJob(firstJob, { ...first, publish: true });
+        for (let i = 1; i < normalizedParts.length; i++) {
+          await new Promise((r) => setTimeout(r, 5000));
+          const nextJob = createJob("faceless", { trigger: `custom-story-batch:${i + 1}/${normalizedParts.length}` });
+          runningJobId = nextJob.id;
+          await executeFacelessAutopilotJob(nextJob, { ...normalizedParts[i], publish: true });
+        }
+      })();
+      return sendJson(res, 202, {
+        ok: true,
+        mode,
+        totalParts: normalizedParts.length,
+        jobId: firstJob.id,
+        job: publicJob(firstJob),
+      });
+    } catch (err) {
+      return sendJson(res, 400, { error: err instanceof Error ? err.message : "Could not queue custom story." });
     }
   });
 

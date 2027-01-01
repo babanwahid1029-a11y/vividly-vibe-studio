@@ -44,6 +44,7 @@ interface Props {
   accounts: Record<SocialPlatformId, SocialAccount>;
   onOpenConnectModal: (platform: SocialPlatformId) => void;
   onOpenVoiceLab?: () => void;
+  onOpenStoryImport?: () => void;
   onLaunchSeries: (payload: Omit<Series, "id" | "active" | "createdAt">) => void;
 }
 
@@ -53,6 +54,7 @@ export default function CreateWizardView({
   accounts,
   onOpenConnectModal,
   onOpenVoiceLab,
+  onOpenStoryImport,
   onLaunchSeries,
 }: Props) {
   const matchedPreset = NICHE_PRESETS.find((n) => n.name.toLowerCase() === initialNiche.toLowerCase()) || NICHE_PRESETS[0];
@@ -217,6 +219,30 @@ export default function CreateWizardView({
       {/* Step 1: Niche & Format */}
       {step === 1 && (
         <div className="fs-glass space-y-6 rounded-2xl p-6">
+          {/* Prominent shortcut for pasting any full custom story -> auto-split into 2-15 videos */}
+          {onOpenStoryImport && (
+            <div className="flex flex-col items-start justify-between gap-3 rounded-2xl border border-fuchsia-500/40 bg-gradient-to-r from-violet-600/20 via-fuchsia-600/15 to-zinc-900 p-4 sm:flex-row sm:items-center">
+              <div>
+                <div className="inline-flex items-center gap-1.5 text-xs font-extrabold uppercase tracking-wider text-fuchsia-300">
+                  <Sparkles className="h-3.5 w-3.5" />
+                  <span>Have Your Own Full Story Text?</span>
+                </div>
+                <p className="mt-1 text-xs text-zinc-200">
+                  Paste any terrifying story, mythology, history, war, or children&apos;s story and automatically split it into{" "}
+                  <strong>2, 5, 6, or 10+ sequential videos</strong> with scene-matched backgrounds.
+                </p>
+              </div>
+              <button
+                type="button"
+                onClick={onOpenStoryImport}
+                className="inline-flex shrink-0 items-center gap-1.5 rounded-xl bg-gradient-to-r from-violet-600 to-fuchsia-600 px-4 py-2.5 text-xs font-extrabold text-white shadow-lg shadow-violet-600/25 transition hover:brightness-110"
+              >
+                <span>Open Paste Story Splitter</span>
+                <ArrowRight className="h-3.5 w-3.5" />
+              </button>
+            </div>
+          )}
+
           {/* Format Picker modeled after facelessreels.com */}
           <div>
             <h2 className="text-base font-bold text-white">1. Choose Video Format</h2>

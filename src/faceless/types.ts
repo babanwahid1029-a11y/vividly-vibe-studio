@@ -1,4 +1,4 @@
-export type FacelessView = "home" | "create" | "studio" | "autopilot" | "voices" | "schedule";
+export type FacelessView = "home" | "create" | "story-import" | "studio" | "autopilot" | "voices" | "schedule";
 
 export type ArtStyleId =
   | "cinematic-4k"
