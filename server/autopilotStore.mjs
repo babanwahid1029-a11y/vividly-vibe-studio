@@ -104,6 +104,9 @@ export const DEFAULT_CONFIG = {
   countdownReveal: true,
   subscribeCta: true,
   watermark: "@VividlyVibe",
+  tiktokViralSound: true,
+  tiktokViralSoundDb: -24,
+  tiktokViralSoundQuery: "",
   platforms: {
     youtube: true,
     tiktok: true,

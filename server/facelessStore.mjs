@@ -18,6 +18,9 @@ export const DEFAULT_FACELESS_CONFIG = {
   musicVolume: 0.28,
   voiceVolume: 1.0,
   sfxEnabled: true,
+  tiktokViralSound: true,
+  tiktokViralSoundDb: -24,
+  tiktokViralSoundQuery: "",
   multiPartSeries: true, // Auto-splits every story into Part 1 -> Part 2 -> Part 3 Finale!
   partsPerStory: 3,
   customHashtags: "#kurd #slemany #kurdistan #erbil #hawler #suli #suly",

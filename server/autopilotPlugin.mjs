@@ -336,6 +336,9 @@ async function executeFullAutopilotJob(job, payload = {}) {
         visibility,
         madeForKids,
         platforms,
+        tiktokViralSound: payload.tiktokViralSound ?? config.tiktokViralSound ?? true,
+        tiktokViralSoundDb: payload.tiktokViralSoundDb ?? config.tiktokViralSoundDb ?? -24,
+        tiktokViralSoundQuery: payload.tiktokViralSoundQuery ?? config.tiktokViralSoundQuery ?? "",
         onLog: (msg) => pushLog(job, msg),
       });
     }
@@ -391,6 +394,9 @@ async function executePublishJob(job, payload) {
       visibility: payload.visibility || "public",
       madeForKids: Boolean(payload.madeForKids),
       platforms: payload.platforms || { youtube: true, tiktok: true },
+      tiktokViralSound: payload.tiktokViralSound ?? true,
+      tiktokViralSoundDb: payload.tiktokViralSoundDb ?? -24,
+      tiktokViralSoundQuery: payload.tiktokViralSoundQuery ?? "",
       onLog: (msg) => {
         job.progress = Math.min(0.95, job.progress + 0.08);
         pushLog(job, msg);
@@ -655,6 +661,9 @@ async function executeFacelessAutopilotJob(job, payload = {}) {
         visibility: payload.visibility ?? cfg.visibility ?? "public",
         madeForKids: payload.madeForKids ?? cfg.madeForKids ?? false,
         platforms,
+        tiktokViralSound: payload.tiktokViralSound ?? cfg.tiktokViralSound ?? true,
+        tiktokViralSoundDb: payload.tiktokViralSoundDb ?? cfg.tiktokViralSoundDb ?? -24,
+        tiktokViralSoundQuery: payload.tiktokViralSoundQuery ?? cfg.tiktokViralSoundQuery ?? "",
         onLog: (msg) => pushLog(job, msg),
       });
     }

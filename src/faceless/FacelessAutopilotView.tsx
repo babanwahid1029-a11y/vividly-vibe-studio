@@ -30,6 +30,9 @@ interface FacelessAutopilotConfig {
   musicVolume: number;
   voiceVolume: number;
   sfxEnabled: boolean;
+  tiktokViralSound?: boolean;
+  tiktokViralSoundDb?: number;
+  tiktokViralSoundQuery?: string;
   multiPartSeries?: boolean;
   partsPerStory?: number;
   customHashtags: string;
@@ -586,6 +589,48 @@ export default function FacelessAutopilotView({ onNotify }: Props) {
                 />
                 <span>Include cinematic scene-cut swoosh &amp; impact SFX (100% copyright-free)</span>
               </label>
+
+              {/* TikTok Viral Trending Music Layer (Background bed under 100% Main Voice + Main Music!) */}
+              <div className="mt-3 space-y-2.5 rounded-xl border border-fuchsia-500/30 bg-fuchsia-500/10 p-3">
+                <label className="flex cursor-pointer items-center gap-2 text-xs font-bold text-fuchsia-100">
+                  <input
+                    type="checkbox"
+                    checked={config.tiktokViralSound !== false}
+                    onChange={(e) => void updateConfig({ tiktokViralSound: e.target.checked })}
+                    className="h-4 w-4 accent-fuchsia-500"
+                  />
+                  <span>TikTok Viral Music in Background (Main Voice + Main Music Plays on Top at 100%)</span>
+                </label>
+                {config.tiktokViralSound !== false && (
+                  <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
+                    <label className="block">
+                      <div className="mb-1 flex justify-between text-[11px] text-fuchsia-200/80">
+                        <span>Viral BG Sound Level</span>
+                        <span className="font-mono font-bold text-white">{config.tiktokViralSoundDb ?? -24} dB</span>
+                      </div>
+                      <input
+                        type="range"
+                        min={-38}
+                        max={-10}
+                        step={2}
+                        value={config.tiktokViralSoundDb ?? -24}
+                        onChange={(e) => void updateConfig({ tiktokViralSoundDb: Number(e.target.value) })}
+                        className="w-full accent-fuchsia-400"
+                      />
+                    </label>
+                    <label className="block">
+                      <span className="mb-1 block text-[11px] text-fuchsia-200/80">Optional Sound Mood (blank = Top For You Viral)</span>
+                      <input
+                        type="text"
+                        value={config.tiktokViralSoundQuery || ""}
+                        onChange={(e) => void updateConfig({ tiktokViralSoundQuery: e.target.value })}
+                        placeholder="Auto top trending (or e.g. epic, phonk, dark)"
+                        className="w-full rounded-lg border border-white/15 bg-zinc-950 px-2.5 py-1.5 text-[11px] text-white placeholder-zinc-500 outline-none focus:border-fuchsia-400"
+                      />
+                    </label>
+                  </div>
+                )}
+              </div>
             </div>
           </div>
 

@@ -9,6 +9,9 @@ export interface AutopilotConfig {
   countdownReveal: boolean;
   subscribeCta: boolean;
   watermark: string;
+  tiktokViralSound?: boolean;
+  tiktokViralSoundDb?: number;
+  tiktokViralSoundQuery?: string;
   platforms: {
     youtube: boolean;
     tiktok: boolean;

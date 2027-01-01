@@ -324,6 +324,14 @@ export default function AutopilotPanel({ onNotify }: Props) {
               <label className="ap-check">
                 <input
                   type="checkbox"
+                  checked={config.tiktokViralSound !== false}
+                  onChange={(e) => setConfig({ ...config, tiktokViralSound: e.target.checked })}
+                />
+                <span>TikTok Viral BG Music (-24 dB under Main Audio)</span>
+              </label>
+              <label className="ap-check">
+                <input
+                  type="checkbox"
                   checked={config.comedyMode}
                   onChange={(e) => setConfig({ ...config, comedyMode: e.target.checked })}
                 />

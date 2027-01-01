@@ -389,9 +389,206 @@ async function publishToYouTubeStudio(page, { videoPath, title, description, vis
 }
 
 /**
- * Publishes an MP4 to TikTok Studio as a Normal Video post (strips #Shorts tag).
+ * Attaches a trending viral TikTok sound inside TikTok Studio's built-in Sounds editor
+ * as a subtle background bed (e.g. -24 dB) while keeping the video's main audio
+ * (narrator voice + main soundtrack) loud and crystal-clear on top at 0 dB (100%)!
+ * Never throws or blocks publishing if TikTok's editor layout changes.
  */
-async function publishToTikTokStudio(page, { videoPath, caption, visibility }, log) {
+async function attachTikTokViralSound(page, { backgroundDb = -24, searchQuery = "" } = {}, log = () => {}) {
+  const clampedDb = Math.max(-45, Math.min(-6, Math.round(Number(backgroundDb) || -24)));
+  try {
+    log(`TikTok Viral Sound: opening Sounds editor to layer viral music at ${clampedDb} dB under your main audio…`);
+    const openedSounds = await page.evaluate(() => {
+      const btns = Array.from(document.querySelectorAll("button.editor-entrance, button, [role='button']"));
+      const s = btns.find((b) => /^\s*sounds\s*$/i.test((b.innerText || b.textContent || "").trim()));
+      if (s) {
+        s.scrollIntoView({ block: "center" });
+        s.click();
+        return true;
+      }
+      return false;
+    });
+    if (!openedSounds) {
+      log("TikTok Viral Sound: Sounds button not visible on this upload — continuing with main audio.");
+      return { attached: false, soundName: null, backgroundDb: clampedDb };
+    }
+
+    // Wait for TikTok Studio's Sounds editor panel to mount
+    await sleep(4500);
+
+    // Dismiss one-time "Phone mode / Got it" popup if present
+    await page.evaluate(() => {
+      const b = Array.from(document.querySelectorAll("button")).find((el) =>
+        /^\s*got it\s*$/i.test((el.innerText || el.textContent || "").trim()),
+      );
+      if (b) b.click();
+    });
+    await sleep(900);
+
+    // Optional search query (otherwise use TikTok's top trending "For You" viral sounds!)
+    const cleanQuery = String(searchQuery || "").trim();
+    if (cleanQuery) {
+      const searchInput = await page.$('input[placeholder*="Search sounds" i], input[placeholder*="Search" i]');
+      if (searchInput) {
+        await searchInput.click();
+        await page.keyboard.down("Control");
+        await page.keyboard.press("KeyA");
+        await page.keyboard.up("Control");
+        await page.keyboard.type(cleanQuery, { delay: 20 });
+        await page.keyboard.press("Enter");
+        await sleep(3000);
+      }
+    }
+
+    // Locate visible circular "+" buttons in the left Sounds drawer (For You viral tracks)
+    const plusBtns = await page.evaluate(() => {
+      return Array.from(document.querySelectorAll("button, [role='button']"))
+        .map((el) => {
+          const r = el.getBoundingClientRect();
+          const cls = (el.className || "").toString();
+          const row = el.closest("div[class*='item' i], li, div")?.parentElement || el.parentElement;
+          const rowText = (row?.innerText || "").replace(/\s+/g, " ").trim().slice(0, 70);
+          return {
+            x: Math.round(r.x),
+            y: Math.round(r.y),
+            w: Math.round(r.width),
+            h: Math.round(r.height),
+            cls,
+            rowText,
+          };
+        })
+        .filter(
+          (b) =>
+            b.w >= 20 &&
+            b.w <= 48 &&
+            b.h >= 20 &&
+            b.h <= 48 &&
+            b.x >= 240 &&
+            b.x <= 450 &&
+            b.y >= 200 &&
+            b.y <= 680 &&
+            /shape-rounded|Button__root/i.test(b.cls),
+        );
+    });
+
+    if (!plusBtns.length) {
+      log("TikTok Viral Sound: no trending sound buttons loaded — cancelling editor cleanly.");
+      await clickByText(page, ["button"], ["^\\s*Cancel\\s*$"]);
+      await sleep(1500);
+      return { attached: false, soundName: null, backgroundDb: clampedDb };
+    }
+
+    // Pick among the top 5 viral trending sounds so posts rotate fresh trending audio!
+    const topChoices = plusBtns.slice(0, Math.min(5, plusBtns.length));
+    const chosen = topChoices[Math.floor(Math.random() * topChoices.length)];
+    await page.mouse.click(chosen.x + chosen.w / 2, chosen.y + chosen.h / 2);
+    await sleep(3200);
+
+    // Read the newly attached track name from the timeline bar if visible
+    const trackName = await page
+      .evaluate((fallback) => {
+        const rightTitle = document.querySelector(".Editor__rightPropSettingPanel");
+        const timelineAudio = Array.from(document.querySelectorAll("div, span"))
+          .map((el) => {
+            const r = el.getBoundingClientRect();
+            return { t: (el.innerText || "").trim(), y: r.y, x: r.x, h: r.height };
+          })
+          .find((item) => item.y > 700 && item.x > 60 && item.x < 350 && item.h < 40 && item.t.length > 1 && item.t.length < 48);
+        return timelineAudio?.t || fallback || (rightTitle ? "Trending Viral Sound" : "Trending Viral Sound");
+      }, chosen.rowText)
+      .catch(() => chosen.rowText || "Trending Viral Sound");
+
+    // Set the added viral sound's Volume (dB) input in the right Audio panel to backgroundDb (e.g. -24 dB),
+    // keeping our main video's original voice + soundtrack untouched on top at 0 dB (100%)!
+    const volInput = await page
+      .waitForSelector(".Editor__rightPropSettingPanel input.PropSettingInput__input, .PropSettingPanel__wrap input[type='text']", {
+        visible: true,
+        timeout: 8000,
+      })
+      .catch(() => null);
+
+    let volumeAdjusted = false;
+    if (volInput) {
+      await volInput.click({ clickCount: 3 });
+      await page.keyboard.down("Control");
+      await page.keyboard.press("KeyA");
+      await page.keyboard.up("Control");
+      await page.keyboard.press("Backspace");
+      await page.keyboard.type(String(clampedDb), { delay: 25 });
+      await page.keyboard.press("Enter");
+      await sleep(800);
+      volumeAdjusted = true;
+    } else {
+      // Fallback: drag/click the Volume slider track near the left-low background level (-24 dB in [-60..20] = 45%)
+      const sliderRect = await page.evaluate(() => {
+        const s = document.querySelector(".Editor__rightPropSettingPanel [role='slider']");
+        if (!s) return null;
+        const r = s.getBoundingClientRect();
+        return { x: r.x, y: r.y, w: r.width, h: r.height };
+      });
+      if (sliderRect && sliderRect.w > 20) {
+        const pct = Math.max(0.15, Math.min(0.65, (clampedDb + 60) / 80));
+        await page.mouse.click(sliderRect.x + sliderRect.w * pct, sliderRect.y + sliderRect.h / 2);
+        await sleep(800);
+        volumeAdjusted = true;
+      }
+    }
+
+    log(
+      `TikTok Viral Sound: added "${trackName}" (${volumeAdjusted ? `${clampedDb} dB background bed` : "attached"} under your 100% main audio) — saving edit…`,
+    );
+
+    // Click the top-right pink "Save" button (strictly y < 100 so we never click "Save draft")
+    const savedEdit = await page.evaluate(() => {
+      const btns = Array.from(document.querySelectorAll("button"));
+      const saveBtn = btns.find((b) => {
+        const r = b.getBoundingClientRect();
+        return r.y < 100 && r.width > 40 && /^\s*save\s*$/i.test((b.innerText || b.textContent || "").trim());
+      });
+      if (saveBtn) {
+        saveBtn.click();
+        return true;
+      }
+      return false;
+    });
+
+    if (!savedEdit) {
+      log("TikTok Viral Sound: Save button not found — exiting editor cleanly.");
+      await clickByText(page, ["button"], ["^\\s*Cancel\\s*$"]);
+      await sleep(1500);
+      return { attached: false, soundName: null, backgroundDb: clampedDb };
+    }
+
+    // Wait for TikTok Studio to finish saving the sound edit and return to the Upload screen
+    await sleep(3500);
+    await page
+      .waitForSelector('.public-DraftEditor-content[contenteditable="true"], [contenteditable="true"]', {
+        visible: true,
+        timeout: 25_000,
+      })
+      .catch(() => null);
+    await sleep(1500);
+    log(`TikTok Viral Sound: saved "${trackName}" at ${clampedDb} dB in background (main voice & music on top at 0 dB)!`);
+    return { attached: true, soundName: trackName, backgroundDb: clampedDb };
+  } catch (err) {
+    log(`TikTok Viral Sound: skipped (${err instanceof Error ? err.message : String(err)}) — keeping main audio.`);
+    // Ensure we aren't stuck inside the editor modal
+    await clickByText(page, ["button"], ["^\\s*Cancel\\s*$"]).catch(() => {});
+    await sleep(1200);
+    return { attached: false, soundName: null, backgroundDb: clampedDb };
+  }
+}
+
+/**
+ * Publishes an MP4 to TikTok Studio as a Normal Video post (strips #Shorts tag)
+ * and optionally attaches a trending viral TikTok sound quietly in the background (-24 dB)
+ * beneath the video's main audio (100% / 0 dB).
+ */
+async function publishToTikTokStudio(
+  page,
+  { videoPath, caption, visibility, tiktokViralSound = true, tiktokViralSoundDb = -24, tiktokViralSoundQuery = "" },
+  log,
+) {
   log("TikTok Normal Video: opening tiktok.com/tiktokstudio/upload…");
   try {
     await page.goto("https://www.tiktok.com/tiktokstudio/upload", {
@@ -464,7 +661,27 @@ async function publishToTikTokStudio(page, { videoPath, caption, visibility }, l
     return { status: "error", message: "TikTok Studio caption editor did not load after uploading the video." };
   }
 
-  await sleep(2000);
+  await sleep(2500);
+
+  // Layer a viral trending TikTok sound quietly in the background (-24 dB) under our 100% main audio BEFORE writing caption!
+  let viralSoundResult = null;
+  if (tiktokViralSound !== false) {
+    viralSoundResult = await attachTikTokViralSound(
+      page,
+      { backgroundDb: tiktokViralSoundDb, searchQuery: tiktokViralSoundQuery },
+      log,
+    );
+  }
+
+  // Re-query caption editor after returning from TikTok Sounds editor so DOM reference is fresh
+  const liveEditor =
+    (await page
+      .waitForSelector('.public-DraftEditor-content[contenteditable="true"], [contenteditable="true"]', {
+        visible: true,
+        timeout: 20_000,
+      })
+      .catch(() => null)) || editor;
+
   // Strip YouTube's #Shorts tag so TikTok receives a native normal video caption + all custom & viral hashtags.
   const cleanTikTokCaption = String(caption || "")
     .replace(/\B#shorts?\b/gi, "")
@@ -473,7 +690,7 @@ async function publishToTikTokStudio(page, { videoPath, caption, visibility }, l
     .slice(0, 400);
 
   log("TikTok Normal Video: writing caption & hashtags…");
-  await editor.click();
+  await liveEditor.click();
   await page.keyboard.down("Control");
   await page.keyboard.press("KeyA");
   await page.keyboard.up("Control");
@@ -530,9 +747,13 @@ async function publishToTikTokStudio(page, { videoPath, caption, visibility }, l
   await sleep(3000);
 
   log("TikTok Normal Video: posted successfully!");
+  const soundNote = viralSoundResult?.attached
+    ? ` + Viral BG sound "${viralSoundResult.soundName}" (${viralSoundResult.backgroundDb} dB under main audio)`
+    : "";
   return {
     status: "published",
-    message: `Posted as Normal TikTok Video (${visibility === "private" ? "only you" : "everyone"}).`,
+    viralSound: viralSoundResult,
+    message: `Posted as Normal TikTok Video (${visibility === "private" ? "only you" : "everyone"})${soundNote}.`,
   };
 }
 
@@ -548,6 +769,9 @@ export async function publishToStudios({
   visibility = "public",
   madeForKids = false,
   platforms = { youtube: true, tiktok: true },
+  tiktokViralSound = true,
+  tiktokViralSoundDb = -24,
+  tiktokViralSoundQuery = "",
   onLog,
 }) {
   if (!videoPath || !existsSync(videoPath)) {
@@ -587,7 +811,14 @@ export async function publishToStudios({
         const ttPath = tiktokVideoPath && existsSync(tiktokVideoPath) ? tiktokVideoPath : videoPath;
         results.tiktok = await publishToTikTokStudio(
           page,
-          { videoPath: ttPath, caption: tiktokCaption, visibility },
+          {
+            videoPath: ttPath,
+            caption: tiktokCaption,
+            visibility,
+            tiktokViralSound,
+            tiktokViralSoundDb,
+            tiktokViralSoundQuery,
+          },
           log,
         );
       } catch (err) {
